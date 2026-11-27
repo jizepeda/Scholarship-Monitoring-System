@@ -159,10 +159,5 @@ $importantRules = $selectedProgram && $selectedProgram['important_rules_text']
         </section>
     <?php endif; ?>
 </main>
-
-<footer class="portal-footer">
-    <span>Office of Student Affairs and Services (OSAS) — Scholarship Unit</span>
-    <span>CvSU Bacoor City Campus</span>
-</footer>
 </body>
 </html>
