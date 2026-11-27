@@ -1600,6 +1600,7 @@ $audiences = [
                                         <time><?= e(date('F j, Y', strtotime($announcement['date_posted']))) ?></time>
                                     </div>
                                     <div class="workspace-announcement-actions">
+                                        <button class="workspace-button secondary small" type="button" disabled title="Gmail delivery is not configured">Send via Gmail</button>
                                         <button class="workspace-button secondary small" type="button" data-edit-announcement data-id="<?= (int)$announcement['announcement_id'] ?>" data-title="<?= e($announcement['title']) ?>" data-audience="<?= e($announcement['target_audience']) ?>" data-content="<?= e($announcement['content']) ?>">Edit</button>
                                         <form method="post">
                                             <?= $csrfField ?><input type="hidden" name="return_view" value="announcements"><input type="hidden" name="return_q" value="<?= e($announcementSearch) ?>"><input type="hidden" name="action" value="delete_announcement"><input type="hidden" name="announcement_id" value="<?= (int)$announcement['announcement_id'] ?>">
@@ -1634,7 +1635,6 @@ $audiences = [
                         </label>
                         <label>Announcement details *<textarea name="content" id="announcement-content" rows="6" maxlength="10000" required></textarea></label>
                         <label class="workspace-announcement-email-option"><input type="checkbox" disabled> Also send this announcement via Gmail to targeted students</label>
-                        <p class="workspace-footnote">This announcement will be posted in the selected audience’s portal.</p>
                         <div class="workspace-modal-actions">
                             <button class="workspace-button secondary" type="button" data-close-dialog>Cancel</button>
                             <button class="workspace-button" type="submit" id="announcement-submit">Save Announcement</button>
