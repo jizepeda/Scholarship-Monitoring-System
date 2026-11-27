@@ -209,7 +209,6 @@ $navigation = [
     <main class="workspace-main">
         <header class="workspace-topbar">
             <span>Office of Student Affairs and Services (OSAS) <span class="muted">/</span> Student Portal</span>
-            <a href="../index.php">Scholarship Programs</a>
         </header>
         <div class="workspace-content">
             <?php if ($notice): ?>
@@ -254,7 +253,7 @@ $navigation = [
                 </section>
 
             <?php elseif ($view === 'applications'): ?>
-                <div class="workspace-page-heading"><div><h1>My Applications</h1><p>Track scholarship applications and physical requirement status.</p></div><a class="workspace-button" href="../index.php">Browse Programs</a></div>
+                <div class="workspace-page-heading"><div><h1>My Applications</h1><p>Track scholarship applications and physical requirement status.</p>
                 <section class="workspace-panel">
                     <?php if (!$applications): ?><p class="workspace-empty">No applications found. <a href="../index.php">Browse programs</a> to get started.</p><?php else: ?>
                         <div class="workspace-application-list">
