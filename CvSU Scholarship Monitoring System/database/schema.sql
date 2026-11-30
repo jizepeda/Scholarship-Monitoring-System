@@ -1,6 +1,6 @@
-CREATE DATABASE IF NOT EXISTS scholarship_system_v3
+CREATE DATABASE IF NOT EXISTS scholarship_system_v4
     CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE scholarship_system_v3;
+USE scholarship_system_v4;
 
 CREATE TABLE IF NOT EXISTS degree_program (
     degree_program_id INT AUTO_INCREMENT PRIMARY KEY,
