@@ -80,9 +80,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="login-form">
             <p class="eyebrow">Scholar / Staff Portal</p>
             <h1 id="loginTitle"><?= $selectedRole === 'coordinator' ? 'Coordinator Login' : 'Scholar Monitoring Login' ?></h1>
-            <p class="login-subtitle" id="loginSubtitle"><?= $selectedRole === 'coordinator'
-                ? 'Review student applications, verify physical documents, and manage scholar accounts.'
-                : 'Student accounts are created by the OSAS coordinator after your physical requirements are submitted and approved.' ?></p>
 
             <?php if ($error): ?>
                 <p class="form-message error" role="alert"><?= e($error) ?></p>
