@@ -228,7 +228,7 @@ $navigation = [
             <strong><?= e($student['first_name'] . ' ' . $student['last_name']) ?></strong>
             <small><?= e($student['student_no']) ?></small>
             <p><?= e($currentEnrollment['degree_code'] ?? 'CvSU Bacoor') ?><?= isset($currentEnrollment['year_level']) ? ' · ' . e($currentEnrollment['year_level']) : '' ?></p>
-            <?php if ($grantees): ?><span class="workspace-pill good"><?= e($grantees[0]['status_name']) ?> Grantee</span><?php endif; ?>
+            <?php if ($grantees): ?><span class="workspace-pill <?= $grantees[0]['status_name'] === 'Active' ? 'good' : ($grantees[0]['status_name'] === 'On Leave' ? 'warning' : 'bad') ?>"><?= e($grantees[0]['status_name']) ?> Grantee</span><?php endif; ?>
         </section>
         <nav class="workspace-nav" aria-label="Student navigation">
             <?php foreach ($navigation as $key => [$label, $icon]): ?>
