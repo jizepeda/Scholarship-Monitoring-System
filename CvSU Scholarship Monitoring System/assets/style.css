@@ -3437,17 +3437,17 @@ nav.workspace-program-filters {
         display: none;
     }
 
-    .workspace-nav {
-        display: flex;
+    .coordinator-workspace .workspace-nav {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
         gap: 4px;
-        overflow-x: auto;
-        padding-bottom: 2px;
     }
 
-    .workspace-nav a {
-        min-width: max-content;
-        min-height: 29px;
-        padding: 6px 8px;
+    .coordinator-workspace .workspace-nav a {
+        width: 100%;
+        min-width: 0;
+        min-height: 40px;
+        padding: 9px 10px;
         font-size: 8px;
     }
 
@@ -3637,6 +3637,7 @@ nav.workspace-program-filters {
 
 .login-page .password-toggle {
     top: 10px;
+    color: #fff;
     font-size: 10px;
 }
 
