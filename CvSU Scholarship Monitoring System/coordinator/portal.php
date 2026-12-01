@@ -1158,6 +1158,7 @@ $monitoringTermFilter = is_string($_GET['monitoring_term'] ?? null)
     : ($defaultMonitoringTermId === null ? 'NONE' : (string)$defaultMonitoringTermId);
 if (
     $monitoringTermFilter === 'ALL'
+    || ($monitoringTermFilter === 'NONE' && $defaultMonitoringTermId !== null)
     || ($monitoringTermFilter !== 'NONE'
         && !in_array((int)$monitoringTermFilter, array_map(static fn(array $term): int => (int)$term['term_id'], $terms), true))
 ) {
@@ -1218,11 +1219,6 @@ $visibleApplications = array_values(array_filter($applications, static function 
     $searchable = $application['first_name'] . ' ' . $application['last_name'] . ' '
         . $application['student_no'] . ' ' . $application['gmail'] . ' ' . $application['program_code'];
     return stripos($searchable, $search) !== false;
-}));
-$eligibleGrantees = array_values(array_filter($grantees, static function (array $grantee): bool {
-    return $grantee['application_status'] === 'Approved'
-        && (int)$grantee['document_total'] > 0
-        && (int)$grantee['document_total'] === (int)$grantee['document_submitted'];
 }));
 $visibleGranteeAccounts = array_values(array_filter($grantees, static function (array $grantee) use ($search, $programFilter, $standingFilter): bool {
     if ($programFilter !== 'ALL' && $grantee['code'] !== $programFilter) {
@@ -1610,18 +1606,27 @@ $audiences = [
                 </section>
 
             <?php elseif ($view === 'grantees'): ?>
-                <div class="workspace-page-heading"><div><h1>Grantee Portal Accounts</h1><p>Only approved applicants with every required document verified appear here.</p></div></div>
+                <div class="workspace-page-heading"><div><h1>Grantee Management</h1><p>Manage portal accounts and evaluate scholarship standing from one grantee list.</p></div></div>
                 <section class="workspace-panel workspace-grantee-panel">
                     <div class="workspace-grantee-toolbar">
                         <nav class="workspace-program-filters" aria-label="Filter grantees by scholarship program">
-                            <a class="<?= $programFilter === 'ALL' ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=ALL&amp;standing=<?= e(rawurlencode($standingFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>">All Programs</a>
+                            <a class="<?= $programFilter === 'ALL' ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=ALL&amp;standing=<?= e(rawurlencode($standingFilter)) ?>&amp;monitoring_term=<?= e(rawurlencode($monitoringTermFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>">All Programs</a>
                             <?php foreach ($programCodes as $code): ?>
-                                <a class="<?= $programFilter === $code ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=<?= e(rawurlencode($code)) ?>&amp;standing=<?= e(rawurlencode($standingFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>"><?= e($code) ?></a>
+                                <a class="<?= $programFilter === $code ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=<?= e(rawurlencode($code)) ?>&amp;standing=<?= e(rawurlencode($standingFilter)) ?>&amp;monitoring_term=<?= e(rawurlencode($monitoringTermFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>"><?= e($code) ?></a>
                             <?php endforeach; ?>
                         </nav>
                         <form method="get" class="workspace-search-form workspace-grantee-search">
                             <input type="hidden" name="view" value="grantees">
                             <input type="hidden" name="program" value="<?= e($programFilter) ?>">
+                            <select name="monitoring_term" aria-label="Select academic term" class="workspace-monitoring-term" <?= $terms ? '' : 'disabled' ?>>
+                                <?php if (!$terms): ?>
+                                    <option value="NONE">No academic terms</option>
+                                <?php else: ?>
+                                    <?php foreach ($terms as $term): ?>
+                                        <option value="<?= (int)$term['term_id'] ?>" <?= (string)(int)$term['term_id'] === $monitoringTermFilter ? 'selected' : '' ?>><?= e($term['school_year'] . ' · ' . $term['semester']) ?></option>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </select>
                             <select name="standing" aria-label="Filter by scholarship standing">
                                 <?php foreach ($standingOptions as $value => $label): ?>
                                     <option value="<?= e($value) ?>" <?= $standingFilter === $value ? 'selected' : '' ?>><?= e($label) ?></option>
@@ -1631,8 +1636,11 @@ $audiences = [
                             <button class="workspace-button secondary" type="submit">Search</button>
                         </form>
                     </div>
-                    <?php if (!$eligibleGrantees): ?>
-                        <p class="workspace-empty">No approved grantees with complete required documents yet.</p>
+                    <?php if (!$terms): ?>
+                        <p class="workspace-empty">No academic term is configured. Add a term before evaluating grantees.</p>
+                    <?php endif; ?>
+                    <?php if (!$grantees): ?>
+                        <p class="workspace-empty">No approved grantees are available yet.</p>
                     <?php elseif (!$visibleGranteeAccounts): ?>
                         <p class="workspace-empty">No grantees match this program, status, or search.</p>
                     <?php else: ?>
@@ -1642,6 +1650,7 @@ $audiences = [
                             <input type="hidden" name="return_program" value="<?= e($programFilter) ?>">
                             <input type="hidden" name="return_q" value="<?= e($search) ?>">
                             <input type="hidden" name="return_standing" value="<?= e($standingFilter) ?>">
+                            <input type="hidden" name="return_term" value="<?= e($monitoringTermFilter) ?>">
                             <input type="hidden" name="action" value="disable_grantee_accounts">
                             <div class="workspace-grantee-bulk-actions">
                                 <span>Disable access only; student and scholarship records are retained.</span>
@@ -1652,13 +1661,24 @@ $audiences = [
                                     <thead>
                                         <tr>
                                             <th><label class="workspace-grantee-select-label"><input type="checkbox" data-select-all-grantees aria-label="Select all active accounts"> Select</label></th>
-                                            <th>Student</th><th>Course</th><th>Year</th><th>Program</th><th>Physical Docs</th><th>Standing</th><th>Action</th>
+                                            <th>Student</th><th>Course</th><th>Year</th><th>Program</th><th>Physical Docs</th><th>Standing</th><th>Term Compliance</th><th>Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         <?php foreach ($visibleGranteeAccounts as $grantee): ?>
                                             <?php
+                                                $canManageAccount = $grantee['application_status'] === 'Approved'
+                                                    && (int)$grantee['document_total'] > 0
+                                                    && (int)$grantee['document_total'] === (int)$grantee['document_submitted'];
                                                 $hasAccount = $grantee['account_status'] === 'approved' && $grantee['password_hash'] !== null;
+                                                $monitoringEntry = $monitoringEntriesByGrantee[(int)$grantee['grantee_id']] ?? null;
+                                                $modalKey = $monitoringEntry
+                                                    ? (int)$grantee['grantee_id'] . '-' . (int)$monitoringEntry['term_id']
+                                                    : '';
+                                                $complianceLabel = $monitoringEntry['compliance_status'] ?? 'Not Evaluated';
+                                                $complianceClass = $complianceLabel === 'Compliant'
+                                                    ? 'good'
+                                                    : ($complianceLabel === 'Not Evaluated' ? 'warning' : 'bad');
                                                 $standingClass = $grantee['status_name'] === 'Active'
                                                     ? 'good'
                                                     : ($grantee['status_name'] === 'On Leave'
@@ -1666,16 +1686,18 @@ $audiences = [
                                                         : ($grantee['status_name'] === 'Inactive' ? 'bad' : ''));
                                             ?>
                                             <tr>
-                                                <td><input type="checkbox" name="grantee_ids[]" value="<?= (int)$grantee['grantee_id'] ?>" data-grantee-select aria-label="Select <?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?>" <?= $hasAccount ? '' : 'disabled' ?>></td>
+                                                <td><input type="checkbox" name="grantee_ids[]" value="<?= (int)$grantee['grantee_id'] ?>" data-grantee-select aria-label="Select <?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?>" <?= $hasAccount && $canManageAccount ? '' : 'disabled' ?>></td>
                                                 <td><strong><?= e($grantee['last_name'] . ', ' . $grantee['first_name']) ?></strong><small><?= e($grantee['student_no'] . ' · ' . $grantee['gmail']) ?></small></td>
                                                 <td><strong><?= e($grantee['degree_code']) ?></strong><small><?= e($grantee['degree_name']) ?></small></td>
                                                 <td><?= e($grantee['year_level']) ?></td>
                                                 <td><span class="workspace-program-code"><?= e($grantee['code']) ?></span></td>
-                                                <td><span class="workspace-pill good"><?= (int)$grantee['document_submitted'] ?> / <?= (int)$grantee['document_total'] ?> Verified</span></td>
+                                                <td><span class="workspace-pill <?= $canManageAccount ? 'good' : 'warning' ?>"><?= (int)$grantee['document_submitted'] ?> / <?= (int)$grantee['document_total'] ?> Verified</span></td>
                                                 <td><span class="workspace-pill grantee-standing-pill <?= e($standingClass) ?>"><?= e($grantee['status_name']) ?></span></td>
+                                                <td><span class="workspace-pill <?= e($complianceClass) ?>"><?= e($complianceLabel) ?></span></td>
                                                 <td>
                                                     <div class="workspace-grantee-actions">
-                                                        <button class="workspace-button secondary small" type="button" data-open-grantee-account="<?= (int)$grantee['grantee_id'] ?>">Edit Account</button>
+                                                        <button class="workspace-button secondary small" type="button" data-open-grantee-account="<?= (int)$grantee['grantee_id'] ?>" <?= $canManageAccount ? '' : 'disabled title="Verify all required physical documents before managing this account."' ?>>Edit Account</button>
+                                                        <button class="workspace-button secondary small" type="button" data-open-monitoring="<?= e($modalKey) ?>" <?= $modalKey !== '' ? '' : 'disabled' ?>><?= $monitoringEntry && $monitoringEntry['monitoring_id'] ? 'Edit Evaluation' : 'Evaluate' ?></button>
                                                     </div>
                                                 </td>
                                             </tr>
@@ -1687,16 +1709,20 @@ $audiences = [
                     <?php endif; ?>
                     <?php foreach ($visibleGranteeAccounts as $grantee): ?>
                         <?php
+                            $canManageAccount = $grantee['application_status'] === 'Approved'
+                                && (int)$grantee['document_total'] > 0
+                                && (int)$grantee['document_total'] === (int)$grantee['document_submitted'];
                             $hasAccount = $grantee['account_status'] === 'approved' && $grantee['password_hash'] !== null;
                             $isDisabledAccount = $grantee['account_status'] === 'disabled';
                         ?>
+                        <?php if ($canManageAccount): ?>
                         <dialog class="workspace-modal workspace-grantee-dialog" id="grantee-account-dialog-<?= (int)$grantee['grantee_id'] ?>" aria-labelledby="grantee-account-title-<?= (int)$grantee['grantee_id'] ?>">
                             <div class="workspace-modal-header">
                                 <h2 id="grantee-account-title-<?= (int)$grantee['grantee_id'] ?>">Edit Student Account — <?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?></h2>
                                 <button class="workspace-modal-close" type="button" data-close-dialog aria-label="Close account editor">×</button>
                             </div>
                             <form method="post" class="workspace-form workspace-modal-body workspace-grantee-form" data-has-account="<?= $hasAccount ? '1' : '0' ?>">
-                                <?= $csrfField ?><input type="hidden" name="return_view" value="grantees"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="return_standing" value="<?= e($standingFilter) ?>"><input type="hidden" name="action" value="save_grantee_account"><input type="hidden" name="grantee_id" value="<?= (int)$grantee['grantee_id'] ?>">
+                                <?= $csrfField ?><input type="hidden" name="return_view" value="grantees"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="return_standing" value="<?= e($standingFilter) ?>"><input type="hidden" name="return_term" value="<?= e($monitoringTermFilter) ?>"><input type="hidden" name="action" value="save_grantee_account"><input type="hidden" name="grantee_id" value="<?= (int)$grantee['grantee_id'] ?>">
                                 <div class="workspace-grantee-fields">
                                     <label>First name *<input type="text" name="first_name" value="<?= e($grantee['first_name']) ?>" maxlength="80" required></label>
                                     <label>Last name *<input type="text" name="last_name" value="<?= e($grantee['last_name']) ?>" maxlength="80" required></label>
@@ -1726,105 +1752,57 @@ $audiences = [
                                 </div>
                             </form>
                         </dialog>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                    <?php foreach ($visibleGranteeAccounts as $grantee): ?>
+                        <?php
+                            $entry = $monitoringEntriesByGrantee[(int)$grantee['grantee_id']] ?? null;
+                            if ($entry === null) {
+                                continue;
+                            }
+                            $modalKey = (int)$entry['grantee_id'] . '-' . (int)$entry['term_id'];
+                            $selectedCompliance = $entry['compliance_status'] ?? 'Compliant';
+                        ?>
+                        <dialog class="workspace-modal workspace-monitoring-dialog" id="monitoring-dialog-<?= e($modalKey) ?>" aria-labelledby="monitoring-title-<?= e($modalKey) ?>">
+                            <div class="workspace-modal-header">
+                                <h2 id="monitoring-title-<?= e($modalKey) ?>">Evaluate Scholar — <?= e($entry['first_name'] . ' ' . $entry['last_name']) ?></h2>
+                                <button class="workspace-modal-close" type="button" data-close-dialog aria-label="Close evaluation">×</button>
+                            </div>
+                            <form method="post" class="workspace-form workspace-modal-body workspace-monitoring-form">
+                                <?= $csrfField ?>
+                                <input type="hidden" name="return_view" value="grantees">
+                                <input type="hidden" name="return_program" value="<?= e($programFilter) ?>">
+                                <input type="hidden" name="return_q" value="<?= e($search) ?>">
+                                <input type="hidden" name="return_standing" value="<?= e($standingFilter) ?>">
+                                <input type="hidden" name="return_term" value="<?= e($monitoringTermFilter) ?>">
+                                <input type="hidden" name="action" value="save_monitoring">
+                                <input type="hidden" name="grantee_id" value="<?= (int)$entry['grantee_id'] ?>">
+                                <input type="hidden" name="term_id" value="<?= (int)$entry['term_id'] ?>">
+                                <input type="hidden" name="monitoring_id" value="<?= e((string)($entry['monitoring_id'] ?? '')) ?>">
+                                <p class="workspace-monitoring-scholar"><strong><?= e($entry['student_no']) ?></strong><span>Program: <?= e($entry['code']) ?></span><span>Course: <?= e($entry['degree_name']) ?> (<?= e($entry['degree_code']) ?>)</span><span>Year: <?= e($entry['year_level']) ?></span><span><?= e($entry['school_year'] . ' · ' . $entry['semester']) ?></span></p>
+                                <div class="workspace-grantee-fields">
+                                    <label>Scholarship standing
+                                        <select name="grantee_status"><?php foreach (['Active', 'On Leave', 'Inactive'] as $status): ?><option value="<?= e($status) ?>" <?= $entry['grantee_status'] === $status ? 'selected' : '' ?>><?= e($status) ?></option><?php endforeach; ?></select>
+                                    </label>
+                                    <label>Compliance standing
+                                        <select name="compliance_status" data-monitoring-compliance><?php foreach ($complianceStatuses as $status): ?><option value="<?= e($status['compliance_status']) ?>" <?= $selectedCompliance === $status['compliance_status'] ? 'selected' : '' ?>><?= e($status['compliance_status']) ?></option><?php endforeach; ?></select>
+                                    </label>
+                                    <label data-monitoring-reason <?= $selectedCompliance === 'Compliant' ? 'hidden' : '' ?>>Removal / non-compliance reason
+                                        <select name="removal_reason_id"><option value="0">Choose a reason</option><?php foreach ($removalReasons as $reason): ?><option value="<?= (int)$reason['removal_reason_id'] ?>" <?= (int)($entry['removal_reason_id'] ?? 0) === (int)$reason['removal_reason_id'] ? 'selected' : '' ?>><?= e($reason['reason_description']) ?></option><?php endforeach; ?></select>
+                                    </label>
+                                    <label class="workspace-monitoring-attendance"><input type="checkbox" name="is_attending" <?= (int)$entry['is_attending'] === 1 ? 'checked' : '' ?>> Currently attending classes</label>
+                                    <label class="workspace-grantee-field-wide">Remarks
+                                        <input name="custom_remark" maxlength="255" value="<?= e($entry['custom_remark'] ?? '') ?>" placeholder="Optional notes">
+                                    </label>
+                                </div>
+                                <div class="workspace-modal-actions">
+                                    <button class="workspace-button secondary" type="button" data-close-dialog>Cancel</button>
+                                    <button class="workspace-button" type="submit">Save Evaluation</button>
+                                </div>
+                            </form>
+                        </dialog>
                     <?php endforeach; ?>
                 </section>
-
-            <?php elseif ($view === 'monitoring'): ?>
-                <div class="workspace-page-heading"><div><h1>Grantee Monitoring</h1><p>Review and update each scholar’s academic standing by term.</p></div></div>
-                <section class="workspace-panel workspace-monitoring-panel">
-                    <div class="workspace-monitoring-toolbar">
-                        <nav class="workspace-program-filters" aria-label="Filter monitoring by scholarship program">
-                            <a class="<?= $programFilter === 'ALL' ? 'active' : '' ?>" href="dashboard.php?view=monitoring&amp;program=ALL&amp;monitoring_term=<?= e(rawurlencode($monitoringTermFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>">All Programs</a>
-                            <?php foreach ($programCodes as $code): ?>
-                                <a class="<?= $programFilter === $code ? 'active' : '' ?>" href="dashboard.php?view=monitoring&amp;program=<?= e(rawurlencode($code)) ?>&amp;monitoring_term=<?= e(rawurlencode($monitoringTermFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>"><?= e($code) ?></a>
-                            <?php endforeach; ?>
-                        </nav>
-                        <form method="get" class="workspace-monitoring-search">
-                            <input type="hidden" name="view" value="monitoring">
-                            <input type="hidden" name="program" value="<?= e($programFilter) ?>">
-                            <select name="monitoring_term" aria-label="Filter by academic term" class="workspace-monitoring-term">
-                                <option value="ALL" <?= $monitoringTermFilter === 'ALL' ? 'selected' : '' ?>>All Terms</option>
-                                <?php foreach ($terms as $term): ?>
-                                    <option value="<?= (int)$term['term_id'] ?>" <?= (string)$term['term_id'] === $monitoringTermFilter ? 'selected' : '' ?>><?= e($term['school_year'] . ' · ' . $term['semester']) ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                            <input type="search" name="q" value="<?= e($search) ?>" placeholder="Search student or program">
-                            <button class="workspace-button secondary" type="submit">Search</button>
-                        </form>
-                    </div>
-                    <?php if (!$grantees): ?>
-                        <p class="workspace-empty">No approved grantees are available for monitoring.</p>
-                    <?php elseif (!$visibleMonitoringEntries): ?>
-                        <p class="workspace-empty"><?= $search || $programFilter !== 'ALL' || $monitoringTermFilter !== 'ALL' ? 'No monitoring records match those filters.' : 'No term records are available. Set an active academic term to start monitoring.' ?></p>
-                    <?php else: ?>
-                        <div class="workspace-table-wrap">
-                            <table class="workspace-table grantee-monitoring-table">
-                                <thead><tr><th>Scholar</th><th>Course</th><th>Year</th><th>Program</th><th>Term</th><th>Standing</th><th>Action</th></tr></thead>
-                                <tbody>
-                                    <?php foreach ($visibleMonitoringEntries as $entry): ?>
-                                        <?php
-                                            $modalKey = (int)$entry['grantee_id'] . '-' . (int)$entry['term_id'];
-                                            $complianceLabel = $entry['compliance_status'] ?? 'Not Evaluated';
-                                            $standingIsGood = $entry['grantee_status'] === 'Active' && $complianceLabel === 'Compliant';
-                                        ?>
-                                        <tr>
-                                            <td><strong><?= e($entry['last_name'] . ', ' . $entry['first_name']) ?></strong><small><?= e($entry['student_no']) ?></small></td>
-                                            <td><strong><?= e($entry['degree_code']) ?></strong><small><?= e($entry['degree_name']) ?></small></td>
-                                            <td><?= e($entry['year_level']) ?></td>
-                                            <td><span class="workspace-program-code"><?= e($entry['code']) ?></span></td>
-                                            <td><?= e($entry['school_year'] . ' · ' . $entry['semester']) ?></td>
-                                            <td><span class="workspace-pill <?= $standingIsGood ? 'good' : '' ?>"><?= e($entry['grantee_status'] . ' (' . $complianceLabel . ')') ?></span></td>
-                                            <td><button class="workspace-button secondary small" type="button" data-open-monitoring="<?= e($modalKey) ?>"><?= $entry['monitoring_id'] ? 'Edit Evaluation' : 'Evaluate' ?></button></td>
-                                        </tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    <?php endif; ?>
-                </section>
-                <?php foreach ($visibleMonitoringEntries as $entry): ?>
-                    <?php
-                        $modalKey = (int)$entry['grantee_id'] . '-' . (int)$entry['term_id'];
-                        $selectedCompliance = $entry['compliance_status'] ?? 'Compliant';
-                    ?>
-                    <dialog class="workspace-modal workspace-monitoring-dialog" id="monitoring-dialog-<?= e($modalKey) ?>" aria-labelledby="monitoring-title-<?= e($modalKey) ?>">
-                        <div class="workspace-modal-header">
-                            <h2 id="monitoring-title-<?= e($modalKey) ?>">Evaluate Scholar — <?= e($entry['first_name'] . ' ' . $entry['last_name']) ?></h2>
-                            <button class="workspace-modal-close" type="button" data-close-dialog aria-label="Close evaluation">×</button>
-                        </div>
-                        <form method="post" class="workspace-form workspace-modal-body workspace-monitoring-form">
-                            <?= $csrfField ?>
-                            <input type="hidden" name="return_view" value="monitoring">
-                            <input type="hidden" name="return_program" value="<?= e($programFilter) ?>">
-                            <input type="hidden" name="return_q" value="<?= e($search) ?>">
-                            <input type="hidden" name="return_term" value="<?= e($monitoringTermFilter) ?>">
-                            <input type="hidden" name="action" value="save_monitoring">
-                            <input type="hidden" name="grantee_id" value="<?= (int)$entry['grantee_id'] ?>">
-                            <input type="hidden" name="term_id" value="<?= (int)$entry['term_id'] ?>">
-                            <input type="hidden" name="monitoring_id" value="<?= e((string)($entry['monitoring_id'] ?? '')) ?>">
-                            <p class="workspace-monitoring-scholar"><strong><?= e($entry['student_no']) ?></strong><span>Program: <?= e($entry['code']) ?></span><span>Course: <?= e($entry['degree_name']) ?> (<?= e($entry['degree_code']) ?>)</span><span>Year: <?= e($entry['year_level']) ?></span><span><?= e($entry['school_year'] . ' · ' . $entry['semester']) ?></span></p>
-                            <div class="workspace-grantee-fields">
-                                <label>Scholarship standing
-                                    <select name="grantee_status"><?php foreach (['Active', 'On Leave', 'Inactive'] as $status): ?><option value="<?= e($status) ?>" <?= $entry['grantee_status'] === $status ? 'selected' : '' ?>><?= e($status) ?></option><?php endforeach; ?></select>
-                                </label>
-                                <label>Compliance standing
-                                    <select name="compliance_status" data-monitoring-compliance><?php foreach ($complianceStatuses as $status): ?><option value="<?= e($status['compliance_status']) ?>" <?= $selectedCompliance === $status['compliance_status'] ? 'selected' : '' ?>><?= e($status['compliance_status']) ?></option><?php endforeach; ?></select>
-                                </label>
-                                <label data-monitoring-reason <?= $selectedCompliance === 'Compliant' ? 'hidden' : '' ?>>Removal / non-compliance reason
-                                    <select name="removal_reason_id"><option value="0">Choose a reason</option><?php foreach ($removalReasons as $reason): ?><option value="<?= (int)$reason['removal_reason_id'] ?>" <?= (int)($entry['removal_reason_id'] ?? 0) === (int)$reason['removal_reason_id'] ? 'selected' : '' ?>><?= e($reason['reason_description']) ?></option><?php endforeach; ?></select>
-                                </label>
-                                <label class="workspace-monitoring-attendance"><input type="checkbox" name="is_attending" <?= (int)$entry['is_attending'] === 1 ? 'checked' : '' ?>> Currently attending classes</label>
-                                <label class="workspace-grantee-field-wide">Remarks
-                                    <input name="custom_remark" maxlength="255" value="<?= e($entry['custom_remark'] ?? '') ?>" placeholder="Optional notes">
-                                </label>
-                            </div>
-                            <div class="workspace-modal-actions">
-                                <button class="workspace-button secondary" type="button" data-close-dialog>Cancel</button>
-                                <button class="workspace-button" type="submit">Save Evaluation</button>
-                            </div>
-                        </form>
-                    </dialog>
-                <?php endforeach; ?>
 
             <?php elseif ($view === 'loa'): ?>
                 <div class="workspace-page-heading"><div><h1>Leave of Absence (LOA) Filings</h1><p>Review LOA requests, verify in person, and update grantee standing.</p></div></div>

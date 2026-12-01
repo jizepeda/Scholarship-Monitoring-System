@@ -2758,8 +2758,8 @@ nav.workspace-program-filters {
 }
 
 .workspace-grantee-toolbar .workspace-search-form {
-    width: min(580px, 100%);
-    flex: 1 1 340px;
+    width: min(740px, 100%);
+    flex: 1 1 580px;
     max-width: none;
     margin: 0;
 }
@@ -2806,7 +2806,7 @@ nav.workspace-program-filters {
 }
 
 .grantee-accounts-table {
-    min-width: 900px;
+    min-width: 1060px;
     table-layout: fixed;
 }
 
@@ -2817,42 +2817,47 @@ nav.workspace-program-filters {
 
 .grantee-accounts-table th:nth-child(1),
 .grantee-accounts-table td:nth-child(1) {
-    width: 7%;
+    width: 6%;
 }
 
 .grantee-accounts-table th:nth-child(2),
 .grantee-accounts-table td:nth-child(2) {
-    width: 18%;
+    width: 17%;
 }
 
 .grantee-accounts-table th:nth-child(3),
 .grantee-accounts-table td:nth-child(3) {
-    width: 19%;
+    width: 18%;
 }
 
 .grantee-accounts-table th:nth-child(4),
 .grantee-accounts-table td:nth-child(4) {
-    width: 8%;
+    width: 6%;
 }
 
 .grantee-accounts-table th:nth-child(5),
 .grantee-accounts-table td:nth-child(5) {
-    width: 8%;
+    width: 7%;
 }
 
 .grantee-accounts-table th:nth-child(6),
 .grantee-accounts-table td:nth-child(6) {
-    width: 13%;
+    width: 11%;
 }
 
 .grantee-accounts-table th:nth-child(7),
 .grantee-accounts-table td:nth-child(7) {
-    width: 17%;
+    width: 10%;
 }
 
 .grantee-accounts-table th:nth-child(8),
 .grantee-accounts-table td:nth-child(8) {
-    width: 10%;
+    width: 11%;
+}
+
+.grantee-accounts-table th:nth-child(9),
+.grantee-accounts-table td:nth-child(9) {
+    width: 14%;
 }
 
 .grantee-accounts-table td:last-child {
@@ -4119,7 +4124,7 @@ nav.workspace-program-filters {
 
 .workspace-grantee-toolbar .workspace-search-form select {
     box-sizing: border-box;
-    flex: 1 1 180px;
+    flex: 1 1 150px;
     min-width: 150px;
     min-height: 36px;
     margin: 0;
@@ -4138,6 +4143,10 @@ nav.workspace-program-filters {
 
 .workspace-monitoring-search .workspace-monitoring-term {
     flex: 0 1 165px;
+}
+
+.workspace-grantee-toolbar .workspace-search-form .workspace-monitoring-term {
+    flex: 1 1 190px;
 }
 
 .coordinator-workspace input[type="search"] {
