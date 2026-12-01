@@ -24,6 +24,24 @@ $finishPost = static function (string $destination): never {
         if ($query !== '' && strlen($query) <= 200) {
             $returnParams['q'] = $query;
         }
+        if ($destination === 'grantees') {
+            $accountStatus = is_string($_POST['return_account_status'] ?? null)
+                ? $_POST['return_account_status']
+                : 'ALL';
+            if (in_array($accountStatus, [
+                'ALL',
+                'ACCOUNT_ACTIVE',
+                'ACCOUNT_PENDING',
+                'ACCOUNT_REJECTED',
+                'ACCOUNT_NOT_REGISTERED',
+                'ACCOUNT_DISABLED',
+                'STANDING_ACTIVE',
+                'STANDING_ON_LEAVE',
+                'STANDING_INACTIVE',
+            ], true)) {
+                $returnParams['account_status'] = $accountStatus;
+            }
+        }
         if ($destination === 'checklist') {
             $applicationId = filter_var($_POST['return_application_id'] ?? null, FILTER_VALIDATE_INT);
             $appStatus = is_string($_POST['return_app_status'] ?? null) ? $_POST['return_app_status'] : '';
@@ -485,6 +503,90 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         }
+    } elseif ($action === 'disable_grantee_accounts') {
+        $submittedIds = $_POST['grantee_ids'] ?? null;
+        $granteeIds = [];
+        $selectionIsValid = is_array($submittedIds) && $submittedIds !== [];
+        if ($selectionIsValid) {
+            foreach ($submittedIds as $candidate) {
+                if (!is_int($candidate) && !is_string($candidate)) {
+                    $selectionIsValid = false;
+                    break;
+                }
+                $granteeId = filter_var($candidate, FILTER_VALIDATE_INT);
+                if ($granteeId === false || $granteeId < 1) {
+                    $selectionIsValid = false;
+                    break;
+                }
+                $granteeIds[] = (int)$granteeId;
+            }
+        }
+        $granteeIds = array_values(array_unique($granteeIds));
+        if (!$selectionIsValid || !$granteeIds) {
+            workspace_notice('Select at least one active portal account to disable.', 'error');
+        } else {
+            db()->beginTransaction();
+            try {
+                $placeholders = implode(',', array_fill(0, count($granteeIds), '?'));
+                $stmt = db()->prepare(
+                    "SELECT g.grantee_id, g.application_id, s.student_id, s.account_status, s.password_hash,
+                            ast.status_name AS application_status,
+                            (SELECT COUNT(*) FROM application_document d
+                             WHERE d.application_id=a.application_id) AS document_total,
+                            (SELECT COUNT(*) FROM application_document d
+                             WHERE d.application_id=a.application_id
+                               AND d.submission_status='Submitted') AS document_submitted
+                     FROM grantee g
+                     JOIN application a ON a.application_id=g.application_id
+                     JOIN application_status ast ON ast.application_status_id=a.application_status_id
+                     JOIN enrollment e ON e.enrollment_id=a.enrollment_id
+                     JOIN student s ON s.student_id=e.student_id
+                     WHERE g.grantee_id IN ($placeholders)
+                     FOR UPDATE"
+                );
+                $stmt->execute($granteeIds);
+                $selectedAccounts = $stmt->fetchAll();
+                $allAccountsEligible = count($selectedAccounts) === count($granteeIds);
+                foreach ($selectedAccounts as $account) {
+                    if (
+                        $account['application_status'] !== 'Approved'
+                        || $account['account_status'] !== 'approved'
+                        || $account['password_hash'] === null
+                        || (int)$account['document_total'] < 1
+                        || (int)$account['document_total'] !== (int)$account['document_submitted']
+                    ) {
+                        $allAccountsEligible = false;
+                        break;
+                    }
+                }
+                if (!$allAccountsEligible) {
+                    db()->rollBack();
+                    workspace_notice('Only active accounts for approved grantees with all required documents verified can be disabled.', 'error');
+                    $finishPost($destination);
+                }
+
+                $updateAccount = db()->prepare(
+                    "UPDATE student SET account_status='disabled'
+                     WHERE student_id=? AND account_status='approved' AND password_hash IS NOT NULL"
+                );
+                foreach ($selectedAccounts as $account) {
+                    $updateAccount->execute([(int)$account['student_id']]);
+                    if ($updateAccount->rowCount() !== 1) {
+                        throw new RuntimeException('A selected student account changed before it could be disabled.');
+                    }
+                }
+                db()->commit();
+                workspace_notice(
+                    'Portal access disabled for ' . count($selectedAccounts)
+                    . ' account(s). Student, scholarship, and monitoring records were retained.'
+                );
+            } catch (Throwable $exception) {
+                if (db()->inTransaction()) {
+                    db()->rollBack();
+                }
+                throw $exception;
+            }
+        }
     } elseif ($action === 'save_grantee_account') {
         $granteeId = filter_var($_POST['grantee_id'] ?? null, FILTER_VALIDATE_INT);
         $firstName = is_string($_POST['first_name'] ?? null) ? trim($_POST['first_name']) : '';
@@ -515,7 +617,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             db()->beginTransaction();
             try {
                 $stmt = db()->prepare(
-                    "SELECT g.application_id, g.grantee_status_id, s.student_id, s.password_hash,
+                    "SELECT g.application_id, g.grantee_status_id, s.student_id, s.password_hash, s.account_status,
                             ast.status_name AS application_status
                      FROM grantee g
                      JOIN application a ON a.application_id=g.application_id
@@ -949,7 +1051,7 @@ foreach ($documents as $document) {
     $documentsByApplication[(int)$document['application_id']][] = $document;
 }
 $grantees = db()->query(
-    "SELECT g.grantee_id, g.application_id, gs.status_name, s.student_id, s.student_no,
+    "SELECT g.grantee_id, g.application_id, gs.status_name, s.student_id, s.student_no, s.account_status,
             s.first_name, s.last_name, s.gmail, s.contact_no, s.password_hash,
             p.code, p.program_name, a.applied_date, ast.status_name AS application_status,
             dp.code AS degree_code, dp.program_name AS degree_name, yl.year_level,
@@ -1078,6 +1180,23 @@ $programFilter = is_string($_GET['program'] ?? null) ? strtoupper(trim($_GET['pr
 if ($programFilter !== 'ALL' && !in_array($programFilter, $programCodes, true)) {
     $programFilter = 'ALL';
 }
+$accountStatusOptions = [
+    'ALL' => 'All statuses',
+    'ACCOUNT_ACTIVE' => 'Active account',
+    'ACCOUNT_PENDING' => 'Pending approval',
+    'ACCOUNT_REJECTED' => 'Registration rejected',
+    'ACCOUNT_NOT_REGISTERED' => 'Not registered',
+    'ACCOUNT_DISABLED' => 'Disabled account',
+    'STANDING_ACTIVE' => 'Active standing',
+    'STANDING_ON_LEAVE' => 'On Leave',
+    'STANDING_INACTIVE' => 'Inactive standing',
+];
+$accountStatusFilter = is_string($_GET['account_status'] ?? null)
+    ? $_GET['account_status']
+    : 'ALL';
+if (!array_key_exists($accountStatusFilter, $accountStatusOptions)) {
+    $accountStatusFilter = 'ALL';
+}
 $visibleApplications = array_values(array_filter($applications, static function (array $application) use ($search, $programFilter): bool {
     if ($programFilter !== 'ALL' && $application['program_code'] !== $programFilter) {
         return false;
@@ -1094,8 +1213,36 @@ $eligibleGrantees = array_values(array_filter($grantees, static function (array 
         && (int)$grantee['document_total'] > 0
         && (int)$grantee['document_total'] === (int)$grantee['document_submitted'];
 }));
-$visibleGranteeAccounts = array_values(array_filter($eligibleGrantees, static function (array $grantee) use ($search, $programFilter): bool {
+$visibleGranteeAccounts = array_values(array_filter($eligibleGrantees, static function (array $grantee) use ($search, $programFilter, $accountStatusFilter): bool {
     if ($programFilter !== 'ALL' && $grantee['code'] !== $programFilter) {
+        return false;
+    }
+    $isActiveAccount = $grantee['account_status'] === 'approved' && $grantee['password_hash'] !== null;
+    if ($accountStatusFilter === 'ACCOUNT_ACTIVE' && !$isActiveAccount) {
+        return false;
+    }
+    if ($accountStatusFilter === 'ACCOUNT_PENDING' && $grantee['account_status'] !== 'pending') {
+        return false;
+    }
+    if ($accountStatusFilter === 'ACCOUNT_REJECTED' && $grantee['account_status'] !== 'rejected') {
+        return false;
+    }
+    if (
+        $accountStatusFilter === 'ACCOUNT_NOT_REGISTERED'
+        && !($grantee['account_status'] === 'approved' && $grantee['password_hash'] === null)
+    ) {
+        return false;
+    }
+    if ($accountStatusFilter === 'ACCOUNT_DISABLED' && $grantee['account_status'] !== 'disabled') {
+        return false;
+    }
+    if ($accountStatusFilter === 'STANDING_ACTIVE' && $grantee['status_name'] !== 'Active') {
+        return false;
+    }
+    if ($accountStatusFilter === 'STANDING_ON_LEAVE' && $grantee['status_name'] !== 'On Leave') {
+        return false;
+    }
+    if ($accountStatusFilter === 'STANDING_INACTIVE' && $grantee['status_name'] !== 'Inactive') {
         return false;
     }
     if ($search === '') {
@@ -1506,14 +1653,19 @@ $audiences = [
                 <section class="workspace-panel workspace-grantee-panel">
                     <div class="workspace-grantee-toolbar">
                         <nav class="workspace-program-filters" aria-label="Filter grantees by scholarship program">
-                            <a class="<?= $programFilter === 'ALL' ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=ALL&amp;q=<?= e(rawurlencode($search)) ?>">All Programs</a>
+                            <a class="<?= $programFilter === 'ALL' ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=ALL&amp;account_status=<?= e(rawurlencode($accountStatusFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>">All Programs</a>
                             <?php foreach ($programCodes as $code): ?>
-                                <a class="<?= $programFilter === $code ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=<?= e(rawurlencode($code)) ?>&amp;q=<?= e(rawurlencode($search)) ?>"><?= e($code) ?></a>
+                                <a class="<?= $programFilter === $code ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=<?= e(rawurlencode($code)) ?>&amp;account_status=<?= e(rawurlencode($accountStatusFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>"><?= e($code) ?></a>
                             <?php endforeach; ?>
                         </nav>
                         <form method="get" class="workspace-search-form workspace-grantee-search">
                             <input type="hidden" name="view" value="grantees">
                             <input type="hidden" name="program" value="<?= e($programFilter) ?>">
+                            <select name="account_status" aria-label="Filter by account or scholarship standing">
+                                <?php foreach ($accountStatusOptions as $value => $label): ?>
+                                    <option value="<?= e($value) ?>" <?= $accountStatusFilter === $value ? 'selected' : '' ?>><?= e($label) ?></option>
+                                <?php endforeach; ?>
+                            </select>
                             <input type="search" name="q" value="<?= e($search) ?>" placeholder="Search student name or no.">
                             <button class="workspace-button secondary" type="submit">Search</button>
                         </form>
@@ -1521,40 +1673,72 @@ $audiences = [
                     <?php if (!$eligibleGrantees): ?>
                         <p class="workspace-empty">No approved grantees with complete required documents yet.</p>
                     <?php elseif (!$visibleGranteeAccounts): ?>
-                        <p class="workspace-empty">No grantees match this program or search.</p>
+                        <p class="workspace-empty">No grantees match this program, status, or search.</p>
                     <?php else: ?>
-                        <div class="workspace-table-wrap">
-                            <table class="workspace-table grantee-accounts-table">
-                                <thead><tr><th>Student</th><th>Course</th><th>Year</th><th>Program</th><th>Physical Docs</th><th>Account Status</th><th>Action</th></tr></thead>
-                                <tbody>
-                                    <?php foreach ($visibleGranteeAccounts as $grantee): ?>
+                        <form method="post" class="workspace-grantee-bulk-form" data-confirm-disable-grantees>
+                            <?= $csrfField ?>
+                            <input type="hidden" name="return_view" value="grantees">
+                            <input type="hidden" name="return_program" value="<?= e($programFilter) ?>">
+                            <input type="hidden" name="return_q" value="<?= e($search) ?>">
+                            <input type="hidden" name="return_account_status" value="<?= e($accountStatusFilter) ?>">
+                            <input type="hidden" name="action" value="disable_grantee_accounts">
+                            <div class="workspace-grantee-bulk-actions">
+                                <span>Disable access only; student and scholarship records are retained.</span>
+                                <button class="workspace-button danger small" type="submit">Disable selected accounts</button>
+                            </div>
+                            <div class="workspace-table-wrap">
+                                <table class="workspace-table grantee-accounts-table">
+                                    <thead>
                                         <tr>
-                                            <td><strong><?= e($grantee['last_name'] . ', ' . $grantee['first_name']) ?></strong><small><?= e($grantee['student_no'] . ' · ' . $grantee['gmail']) ?></small></td>
-                                            <td><strong><?= e($grantee['degree_code']) ?></strong><small><?= e($grantee['degree_name']) ?></small></td>
-                                            <td><?= e($grantee['year_level']) ?></td>
-                                            <td><span class="workspace-program-code"><?= e($grantee['code']) ?></span></td>
-                                            <td><span class="workspace-pill good"><?= (int)$grantee['document_submitted'] ?> / <?= (int)$grantee['document_total'] ?> Verified</span></td>
-                                            <td><span class="workspace-pill <?= $grantee['password_hash'] ? 'good' : '' ?>"><?= $grantee['password_hash'] ? 'Active Account' : 'Not Registered' ?></span><small><?= e($grantee['status_name']) ?></small></td>
-                                            <td>
-                                                <div class="workspace-grantee-actions">
-                                                    <button class="workspace-button secondary small" type="button" data-open-grantee-account="<?= (int)$grantee['grantee_id'] ?>">Edit Account</button>
-                                                </div>
-                                            </td>
+                                            <th><label class="workspace-grantee-select-label"><input type="checkbox" data-select-all-grantees aria-label="Select all active accounts"> Select</label></th>
+                                            <th>Student</th><th>Course</th><th>Year</th><th>Program</th><th>Physical Docs</th><th>Account Status</th><th>Action</th>
                                         </tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody>
+                                        <?php foreach ($visibleGranteeAccounts as $grantee): ?>
+                                            <?php
+                                                $hasAccount = $grantee['account_status'] === 'approved' && $grantee['password_hash'] !== null;
+                                                $isDisabledAccount = $grantee['account_status'] === 'disabled';
+                                                $accountLabel = $isDisabledAccount
+                                                    ? 'Disabled Account'
+                                                    : ($grantee['account_status'] === 'pending'
+                                                        ? 'Pending Approval'
+                                                        : ($grantee['account_status'] === 'rejected'
+                                                            ? 'Registration Rejected'
+                                                            : ($hasAccount ? 'Active Account' : 'Not Registered')));
+                                            ?>
+                                            <tr>
+                                                <td><input type="checkbox" name="grantee_ids[]" value="<?= (int)$grantee['grantee_id'] ?>" data-grantee-select aria-label="Select <?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?>" <?= $hasAccount ? '' : 'disabled' ?>></td>
+                                                <td><strong><?= e($grantee['last_name'] . ', ' . $grantee['first_name']) ?></strong><small><?= e($grantee['student_no'] . ' · ' . $grantee['gmail']) ?></small></td>
+                                                <td><strong><?= e($grantee['degree_code']) ?></strong><small><?= e($grantee['degree_name']) ?></small></td>
+                                                <td><?= e($grantee['year_level']) ?></td>
+                                                <td><span class="workspace-program-code"><?= e($grantee['code']) ?></span></td>
+                                                <td><span class="workspace-pill good"><?= (int)$grantee['document_submitted'] ?> / <?= (int)$grantee['document_total'] ?> Verified</span></td>
+                                                <td><span class="workspace-pill <?= $hasAccount ? 'good' : ($isDisabledAccount ? 'bad' : '') ?>"><?= e($accountLabel) ?></span><small><?= e($grantee['status_name']) ?></small></td>
+                                                <td>
+                                                    <div class="workspace-grantee-actions">
+                                                        <button class="workspace-button secondary small" type="button" data-open-grantee-account="<?= (int)$grantee['grantee_id'] ?>">Edit Account</button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </form>
                     <?php endif; ?>
                     <?php foreach ($visibleGranteeAccounts as $grantee): ?>
-                        <?php $hasAccount = $grantee['password_hash'] !== null; ?>
+                        <?php
+                            $hasAccount = $grantee['account_status'] === 'approved' && $grantee['password_hash'] !== null;
+                            $isDisabledAccount = $grantee['account_status'] === 'disabled';
+                        ?>
                         <dialog class="workspace-modal workspace-grantee-dialog" id="grantee-account-dialog-<?= (int)$grantee['grantee_id'] ?>" aria-labelledby="grantee-account-title-<?= (int)$grantee['grantee_id'] ?>">
                             <div class="workspace-modal-header">
                                 <h2 id="grantee-account-title-<?= (int)$grantee['grantee_id'] ?>">Edit Student Account — <?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?></h2>
                                 <button class="workspace-modal-close" type="button" data-close-dialog aria-label="Close account editor">×</button>
                             </div>
                             <form method="post" class="workspace-form workspace-modal-body workspace-grantee-form" data-has-account="<?= $hasAccount ? '1' : '0' ?>">
-                                <?= $csrfField ?><input type="hidden" name="return_view" value="grantees"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="action" value="save_grantee_account"><input type="hidden" name="grantee_id" value="<?= (int)$grantee['grantee_id'] ?>">
+                                <?= $csrfField ?><input type="hidden" name="return_view" value="grantees"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="return_account_status" value="<?= e($accountStatusFilter) ?>"><input type="hidden" name="action" value="save_grantee_account"><input type="hidden" name="grantee_id" value="<?= (int)$grantee['grantee_id'] ?>">
                                 <div class="workspace-grantee-fields">
                                     <label>First name *<input type="text" name="first_name" value="<?= e($grantee['first_name']) ?>" maxlength="80" required></label>
                                     <label>Last name *<input type="text" name="last_name" value="<?= e($grantee['last_name']) ?>" maxlength="80" required></label>
@@ -1568,8 +1752,8 @@ $audiences = [
                                             <?php endforeach; ?>
                                         </select>
                                     </label>
-                                    <?php if ($hasAccount): ?>
-                                        <label>Set a new portal password
+                                    <?php if ($hasAccount || $isDisabledAccount): ?>
+                                        <label><?= $isDisabledAccount ? 'Set a new password to re-enable this account' : 'Set a new portal password' ?>
                                             <input type="password" name="password" minlength="8" autocomplete="new-password" placeholder="Leave blank to keep current password">
                                         </label>
                                         <label class="workspace-grantee-field-wide">Confirm new portal password
@@ -1577,7 +1761,7 @@ $audiences = [
                                         </label>
                                     <?php endif; ?>
                                 </div>
-                                <p class="workspace-footnote"><?= $hasAccount ? 'Leave both password fields blank to keep the current password. New passwords need at least 8 characters, including uppercase, lowercase, and a number.' : 'The student creates their portal account during registration. You can update student details here.' ?></p>
+                                <p class="workspace-footnote"><?= $isDisabledAccount ? 'Leave both password fields blank to keep this account disabled. Setting a new password restores portal access. New passwords need at least 8 characters, including uppercase, lowercase, and a number.' : ($hasAccount ? 'Leave both password fields blank to keep the current password. New passwords need at least 8 characters, including uppercase, lowercase, and a number.' : 'The student creates their portal account during registration. You can update student details here.') ?></p>
                                 <div class="workspace-modal-actions">
                                     <button class="workspace-button secondary" type="button" data-close-dialog>Cancel</button>
                                     <button class="workspace-button" type="submit">Save Changes</button>
@@ -1776,6 +1960,38 @@ $audiences = [
     document.querySelectorAll('form[data-confirm-reject]').forEach(form => {
         form.addEventListener('submit', event => {
             if (!window.confirm('Reject this scholarship application?')) event.preventDefault();
+        });
+    });
+
+    document.querySelectorAll('form[data-confirm-disable-grantees]').forEach(form => {
+        const selectAll = form.querySelector('[data-select-all-grantees]');
+        const checkboxes = [...form.querySelectorAll('[data-grantee-select]:not(:disabled)')];
+        const updateSelectAll = () => {
+            const selectedCount = checkboxes.filter(checkbox => checkbox.checked).length;
+            if (!selectAll) return;
+            selectAll.checked = checkboxes.length > 0 && selectedCount === checkboxes.length;
+            selectAll.indeterminate = selectedCount > 0 && selectedCount < checkboxes.length;
+        };
+
+        selectAll?.addEventListener('change', () => {
+            checkboxes.forEach(checkbox => {
+                checkbox.checked = selectAll.checked;
+            });
+            updateSelectAll();
+        });
+        checkboxes.forEach(checkbox => checkbox.addEventListener('change', updateSelectAll));
+        form.addEventListener('submit', event => {
+            const selectedCount = checkboxes.filter(checkbox => checkbox.checked).length;
+            if (selectedCount === 0) {
+                event.preventDefault();
+                window.alert('Select at least one active portal account.');
+                return;
+            }
+            if (!window.confirm(
+                `Disable portal access for ${selectedCount} selected account(s)? Student, scholarship, and monitoring records will be retained.`
+            )) {
+                event.preventDefault();
+            }
         });
     });
 

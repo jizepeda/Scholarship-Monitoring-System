@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS student (
     contact_no VARCHAR(20) NOT NULL UNIQUE,
     gmail VARCHAR(120) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NULL,
-    account_status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+    account_status ENUM('pending', 'approved', 'rejected', 'disabled') NOT NULL DEFAULT 'pending',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

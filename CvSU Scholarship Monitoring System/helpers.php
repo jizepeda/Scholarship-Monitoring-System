@@ -29,10 +29,21 @@ function take_workspace_notice(): ?array {
     return is_array($notice) ? $notice : null;
 }
 function require_role(string $role): void {
-    if (!user() || user()['role'] !== $role) {
+    $currentUser = user();
+    if (!$currentUser || $currentUser['role'] !== $role) {
         $script = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
         $base = preg_replace('#/(student|coordinator)/[^/]+$#', '', $script);
         redirect(rtrim((string)$base, '/') . '/login.php');
+    }
+    if ($role === 'student') {
+        $stmt = db()->prepare('SELECT account_status FROM student WHERE student_id=?');
+        $stmt->execute([(int)$currentUser['id']]);
+        if ($stmt->fetchColumn() !== 'approved') {
+            unset($_SESSION['user']);
+            $script = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
+            $base = preg_replace('#/(student|coordinator)/[^/]+$#', '', $script);
+            redirect(rtrim((string)$base, '/') . '/login.php');
+        }
     }
 }
 function serve_application_document_file(int $documentId, string $storedName): never {

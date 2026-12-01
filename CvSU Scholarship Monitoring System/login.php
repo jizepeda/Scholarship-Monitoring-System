@@ -40,9 +40,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: student/dashboard.php');
             exit;
         }
-        $error = $account && $account['account_status'] === 'pending'
-            ? 'Your account is waiting for coordinator approval.'
-            : 'Invalid student username or password, or account not approved.';
+        $error = $account && $account['account_status'] === 'disabled'
+            ? 'Your portal account has been disabled. Contact the coordinator for assistance.'
+            : ($account && $account['account_status'] === 'pending'
+                ? 'Your account is waiting for coordinator approval.'
+                : 'Invalid student username or password, or account not approved.');
     } else {
         $error = 'Please select Student or Coordinator.';
     }
