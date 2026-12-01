@@ -4180,7 +4180,7 @@ nav.workspace-program-filters {
 }
 
 .grantee-monitoring-table {
-    min-width: 840px;
+    min-width: 800px;
     table-layout: fixed;
 }
 
@@ -4211,22 +4211,17 @@ nav.workspace-program-filters {
 
 .grantee-monitoring-table th:nth-child(5),
 .grantee-monitoring-table td:nth-child(5) {
-    width: 14%;
+    width: 15%;
 }
 
 .grantee-monitoring-table th:nth-child(6),
 .grantee-monitoring-table td:nth-child(6) {
-    width: 7%;
+    width: 18%;
 }
 
 .grantee-monitoring-table th:nth-child(7),
 .grantee-monitoring-table td:nth-child(7) {
-    width: 14%;
-}
-
-.grantee-monitoring-table th:nth-child(8),
-.grantee-monitoring-table td:nth-child(8) {
-    width: 16%;
+    width: 18%;
 }
 
 .grantee-monitoring-table td:last-child {

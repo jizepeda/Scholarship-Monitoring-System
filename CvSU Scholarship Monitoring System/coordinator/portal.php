@@ -756,8 +756,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $termId = filter_var($_POST['term_id'] ?? null, FILTER_VALIDATE_INT);
         $monitoringIdRaw = is_string($_POST['monitoring_id'] ?? null) ? trim($_POST['monitoring_id']) : '';
         $monitoringId = $monitoringIdRaw === '' ? null : filter_var($monitoringIdRaw, FILTER_VALIDATE_INT);
-        $gwaRaw = is_string($_POST['gwa'] ?? null) ? trim($_POST['gwa']) : '';
-        $gwa = $gwaRaw === '' ? null : filter_var($gwaRaw, FILTER_VALIDATE_FLOAT);
         $compliance = is_string($_POST['compliance_status'] ?? null) ? $_POST['compliance_status'] : '';
         $statusName = is_string($_POST['grantee_status'] ?? null) ? $_POST['grantee_status'] : 'Active';
         $reasonId = filter_var($_POST['removal_reason_id'] ?? 0, FILTER_VALIDATE_INT);
@@ -777,7 +775,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (
             !$granteeId || !$termId || !$termExists || ($monitoringId !== null && !$monitoringId)
             || $complianceId === false
-            || ($gwa !== null && ($gwa === false || $gwa < 1 || $gwa > 5))
             || !in_array($statusName, ['Active', 'Inactive', 'On Leave'], true)
             || !$reasonExists || strlen($remark) > 255
             || ($compliance === 'Non-Compliant' && !$reasonId)
@@ -822,25 +819,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($monitoringId === null) {
                         $stmt = db()->prepare(
                             'INSERT INTO monitoring_record
-                             (grantee_id, term_id, enrollment_id, gwa, compliance_status_id,
+                             (grantee_id, term_id, enrollment_id, compliance_status_id,
                               removal_reason_id, is_attending, custom_remark)
-                             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                             VALUES (?, ?, ?, ?, ?, ?, ?)'
                         );
                         $stmt->execute([
-                            $granteeId, $termId, $enrollmentId, $gwa === false ? null : $gwa,
-                            $complianceId, $reasonId ?: null, isset($_POST['is_attending']) ? 1 : 0,
-                            $remark ?: null
+                            $granteeId, $termId, $enrollmentId, $complianceId, $reasonId ?: null,
+                            isset($_POST['is_attending']) ? 1 : 0, $remark ?: null
                         ]);
                     } else {
                         $stmt = db()->prepare(
                             'UPDATE monitoring_record
-                             SET enrollment_id=?, gwa=?, compliance_status_id=?, removal_reason_id=?,
+                             SET enrollment_id=?, compliance_status_id=?, removal_reason_id=?,
                                  is_attending=?, custom_remark=?
                              WHERE monitoring_id=? AND grantee_id=? AND term_id=?'
                         );
                         $stmt->execute([
-                            $enrollmentId, $gwa === false ? null : $gwa, $complianceId,
-                            $reasonId ?: null, isset($_POST['is_attending']) ? 1 : 0,
+                            $enrollmentId, $complianceId, $reasonId ?: null, isset($_POST['is_attending']) ? 1 : 0,
                             $remark ?: null, $monitoringId, $granteeId, $termId
                         ]);
                     }
@@ -1093,7 +1088,7 @@ foreach ($terms as $term) {
 $complianceStatuses = db()->query('SELECT compliance_status_id, compliance_status FROM compliance_status ORDER BY compliance_status_id')->fetchAll();
 $removalReasons = db()->query('SELECT removal_reason_id, reason_description FROM removal_reason ORDER BY reason_description')->fetchAll();
 $monitoringRecords = db()->query(
-    "SELECT mr.monitoring_id, mr.grantee_id, mr.term_id, mr.gwa, mr.is_attending,
+    "SELECT mr.monitoring_id, mr.grantee_id, mr.term_id, mr.is_attending,
             mr.custom_remark, mr.removal_reason_id, cs.compliance_status,
             t.school_year, t.semester, p.code, s.student_no, s.first_name, s.last_name,
             dp.code AS degree_code, dp.program_name AS degree_name, yl.year_level,
@@ -1131,7 +1126,6 @@ if ($activeTerm && $activeTermId) {
             'monitoring_id' => null,
             'grantee_id' => (int)$grantee['grantee_id'],
             'term_id' => $activeTermId,
-            'gwa' => null,
             'is_attending' => 1,
             'custom_remark' => null,
             'removal_reason_id' => null,
@@ -1338,7 +1332,7 @@ $audiences = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=43">
+    <link rel="stylesheet" href="../assets/style.css?v=44">
 </head>
 <body class="workspace-page coordinator-workspace">
 <div class="workspace-shell">
@@ -1779,7 +1773,7 @@ $audiences = [
                     <?php else: ?>
                         <div class="workspace-table-wrap">
                             <table class="workspace-table grantee-monitoring-table">
-                                <thead><tr><th>Scholar</th><th>Course</th><th>Year</th><th>Program</th><th>Term</th><th>GWA</th><th>Standing</th><th>Action</th></tr></thead>
+                                <thead><tr><th>Scholar</th><th>Course</th><th>Year</th><th>Program</th><th>Term</th><th>Standing</th><th>Action</th></tr></thead>
                                 <tbody>
                                     <?php foreach ($visibleMonitoringEntries as $entry): ?>
                                         <?php
@@ -1793,7 +1787,6 @@ $audiences = [
                                             <td><?= e($entry['year_level']) ?></td>
                                             <td><span class="workspace-program-code"><?= e($entry['code']) ?></span></td>
                                             <td><?= e($entry['school_year'] . ' · ' . $entry['semester']) ?></td>
-                                            <td><?= $entry['gwa'] !== null ? e(number_format((float)$entry['gwa'], 2)) : '—' ?></td>
                                             <td><span class="workspace-pill <?= $standingIsGood ? 'good' : '' ?>"><?= e($entry['grantee_status'] . ' (' . $complianceLabel . ')') ?></span></td>
                                             <td><button class="workspace-button secondary small" type="button" data-open-monitoring="<?= e($modalKey) ?>"><?= $entry['monitoring_id'] ? 'Edit Evaluation' : 'Evaluate' ?></button></td>
                                         </tr>
@@ -1825,9 +1818,6 @@ $audiences = [
                             <input type="hidden" name="monitoring_id" value="<?= e((string)($entry['monitoring_id'] ?? '')) ?>">
                             <p class="workspace-monitoring-scholar"><strong><?= e($entry['student_no']) ?></strong><span>Program: <?= e($entry['code']) ?></span><span>Course: <?= e($entry['degree_name']) ?> (<?= e($entry['degree_code']) ?>)</span><span>Year: <?= e($entry['year_level']) ?></span><span><?= e($entry['school_year'] . ' · ' . $entry['semester']) ?></span></p>
                             <div class="workspace-grantee-fields">
-                                <label>Verified term GWA
-                                    <input type="number" name="gwa" min="1" max="5" step="0.01" value="<?= e((string)($entry['gwa'] ?? '')) ?>" placeholder="Enter GWA">
-                                </label>
                                 <label>Scholarship standing
                                     <select name="grantee_status"><?php foreach (['Active', 'On Leave', 'Inactive'] as $status): ?><option value="<?= e($status) ?>" <?= $entry['grantee_status'] === $status ? 'selected' : '' ?>><?= e($status) ?></option><?php endforeach; ?></select>
                                 </label>

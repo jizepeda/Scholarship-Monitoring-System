@@ -161,7 +161,6 @@ CREATE TABLE IF NOT EXISTS monitoring_record (
     grantee_id INT NOT NULL,
     term_id INT NOT NULL,
     enrollment_id INT NULL,
-    gwa DECIMAL(4,2) NULL,
     compliance_status_id INT NOT NULL,
     removal_reason_id INT NULL,
     is_attending TINYINT(1) NOT NULL DEFAULT 1,
