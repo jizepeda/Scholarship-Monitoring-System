@@ -1184,7 +1184,7 @@ $audiences = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=40">
+    <link rel="stylesheet" href="../assets/style.css?v=41">
 </head>
 <body class="workspace-page coordinator-workspace">
 <div class="workspace-shell">
@@ -1347,7 +1347,6 @@ $audiences = [
 
             <?php elseif ($view === 'checklist'): ?>
                 <div class="workspace-page-heading"><div><h1>Uploaded Document Checklist</h1><p>Review and verify uploaded documents. Check any separately listed physical hand-ins before final approval.</p></div></div>
-                <?php if ($selectedApplication): ?><p class="workspace-checklist-back"><a href="dashboard.php?view=checklist">← Show all applicants</a></p><?php endif; ?>
                 <section class="workspace-panel workspace-checklist-table-panel">
                     <div class="workspace-checklist-toolbar">
                         <nav class="workspace-program-filters" aria-label="Filter checklist by scholarship program">
@@ -1452,7 +1451,6 @@ $audiences = [
                                 <?php endif; ?>
                             </div>
                             <div class="workspace-review-footer">
-                                <p>GWA / academic eligibility: <?= $application['gwa'] === null ? 'Verify from uploaded documents' : e(number_format((float)$application['gwa'], 2)) ?><?= $application['min_gwa'] !== null ? ' · minimum ' . e(number_format((float)$application['min_gwa'], 2)) : '' ?></p>
                                 <div class="workspace-checklist-footer-actions">
                                     <?php if ($missingCount > 0): ?>
                                         <form method="post" data-checklist-notify>

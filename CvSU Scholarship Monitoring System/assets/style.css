@@ -2911,17 +2911,6 @@ nav.workspace-program-filters {
     min-width: 0;
 }
 
-.workspace-checklist-back {
-    margin: -8px 0 14px;
-    font-size: 11px;
-}
-
-.workspace-checklist-back a {
-    color: #1d4ed8;
-    font-weight: 700;
-    text-decoration: none;
-}
-
 .workspace-checklist-toolbar {
     display: grid;
     gap: 14px;
