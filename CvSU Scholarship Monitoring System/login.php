@@ -23,11 +23,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Invalid coordinator username or password.';
     } elseif ($role === 'student') {
         $stmt = db()->prepare(
-            'SELECT student_id, student_no, first_name, password_hash, account_status
+            'SELECT student_id, student_no, username, first_name, password_hash, account_status
              FROM student
-             WHERE gmail = ? OR student_no = ?'
+             WHERE gmail = ? OR student_no = ? OR username = ?'
         );
-        $stmt->execute([$login, $login]);
+        $stmt->execute([$login, $login, $login]);
         $account = $stmt->fetch();
 
         if (
@@ -57,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/style.css?v=14">
+    <link rel="stylesheet" href="assets/style.css?v=15">
 </head>
 <body class="login-page" data-page="login">
 <header class="portal-header">
@@ -79,7 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <section class="login-form-panel">
         <div class="login-form">
             <p class="eyebrow">Scholar / Staff Portal</p>
-            <h1 id="loginTitle"><?= $selectedRole === 'coordinator' ? 'Coordinator Login' : 'Scholar Monitoring Login' ?></h1>
+            <h1 id="loginTitle"><?= $selectedRole === 'coordinator' ? 'Coordinator Login' : 'Student Login' ?></h1>
 
             <?php if ($error): ?>
                 <p class="form-message error" role="alert"><?= e($error) ?></p>
@@ -90,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <legend>Log in as</legend>
                     <label class="role-tab">
                         <input type="radio" name="role" value="student" <?= $selectedRole === 'student' ? 'checked' : '' ?>>
-                        <span>Approved Scholar Login</span>
+                        <span>Student Login</span>
                     </label>
                     <label class="role-tab">
                         <input type="radio" name="role" value="coordinator" <?= $selectedRole === 'coordinator' ? 'checked' : '' ?>>
@@ -99,8 +99,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </fieldset>
 
                 <label>
-                    <span id="loginLabel"><?= $selectedRole === 'coordinator' ? 'Username' : 'Registered email address' ?></span>
-                    <input type="text" name="login" value="<?= e($login) ?>" placeholder="<?= $selectedRole === 'coordinator' ? 'Enter your username' : 'Enter your email address' ?>" autocomplete="username" required>
+                    <span id="loginLabel"><?= $selectedRole === 'coordinator' ? 'Username' : 'Email address, student number, or username' ?></span>
+                    <input type="text" name="login" value="<?= e($login) ?>" placeholder="<?= $selectedRole === 'coordinator' ? 'Enter your username' : 'Enter your email, student number, or username' ?>" autocomplete="username" required>
                 </label>
                 <label>Password
                     <span class="password-wrap">
@@ -110,6 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </label>
                 <button type="submit" class="login-button"><?= $selectedRole === 'coordinator' ? 'Sign In' : 'Sign in to Scholar Portal' ?></button>
             </form>
+            <p class="account-link" id="accountLink" <?= $selectedRole === 'coordinator' ? 'hidden' : '' ?>>Don't have an account? <a href="register.php">Apply now!</a></p>
         </div>
     </section>
 
@@ -122,6 +123,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     </section>
 </main>
-<script src="assets/app.js?v=4" defer></script>
+<script src="assets/app.js?v=5" defer></script>
 </body>
 </html>

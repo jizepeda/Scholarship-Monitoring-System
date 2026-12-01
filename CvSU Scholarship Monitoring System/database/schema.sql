@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS coordinator (
 CREATE TABLE IF NOT EXISTS student (
     student_id INT AUTO_INCREMENT PRIMARY KEY,
     student_no VARCHAR(20) NOT NULL UNIQUE,
+    username VARCHAR(120) NULL UNIQUE,
     last_name VARCHAR(80) NOT NULL,
     first_name VARCHAR(80) NOT NULL,
     middle_name VARCHAR(80),
