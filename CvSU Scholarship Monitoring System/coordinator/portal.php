@@ -89,6 +89,30 @@ $approveApplication = static function (int $applicationId, array $application): 
         $applicationId
     ]);
 };
+$deliverAnnouncementEmail = static function (string $title, string $audience, string $content): array {
+    $stmt = db()->prepare(
+        "SELECT s.first_name, s.last_name, s.gmail
+         FROM student s
+         WHERE s.account_status='approved'
+           AND (
+               ? IN ('All', 'All Scholars & Applicants')
+               OR EXISTS (
+                   SELECT 1
+                   FROM application a
+                   JOIN enrollment e ON e.enrollment_id=a.enrollment_id
+                   JOIN scholarship_program p ON p.scholarship_program_id=a.scholarship_program_id
+                   WHERE e.student_id=s.student_id
+                     AND ? LIKE CONCAT('%', p.code, '%')
+               )
+           )
+         ORDER BY s.student_id"
+    );
+    $stmt->execute([$audience, $audience]);
+    $recipients = $stmt->fetchAll();
+    $delivery = send_announcement_emails($recipients, $title, $content);
+
+    return ['total' => count($recipients)] + $delivery;
+};
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $destination = $returnView();
@@ -719,6 +743,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $title = is_string($_POST['title'] ?? null) ? trim($_POST['title']) : '';
         $audience = is_string($_POST['target_audience'] ?? null) ? trim($_POST['target_audience']) : '';
         $content = is_string($_POST['content'] ?? null) ? trim($_POST['content']) : '';
+        $sendEmail = !$announcementId && ($_POST['send_email'] ?? '') === '1';
         $audiences = [
             'All Scholars & Applicants',
             'PSP Applicants & Grantees',
@@ -753,7 +778,82 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                  VALUES (?, ?, ?, ?)'
             );
             $stmt->execute([user()['id'], $title, $audience, $content]);
-            workspace_notice('Announcement published to the portal.');
+            if (!$sendEmail) {
+                workspace_notice('Announcement published to the portal.');
+            } else {
+                try {
+                    $delivery = $deliverAnnouncementEmail($title, $audience, $content);
+                    if ($delivery['total'] === 0) {
+                        workspace_notice(
+                            'Announcement published to the portal, but no approved students match this audience.',
+                            'error'
+                        );
+                    } else {
+                        $message = 'Announcement published to the portal; Gmail sent to '
+                            . $delivery['sent'] . ' of ' . $delivery['total'] . ' targeted students.';
+                        if ($delivery['failed'] > 0) {
+                            $message .= ' ' . $delivery['failed'] . ' email(s) failed.';
+                        }
+                        workspace_notice($message, $delivery['failed'] > 0 ? 'error' : 'success');
+                    }
+                } catch (GmailNotificationException $exception) {
+                    $previousException = $exception->getPrevious();
+                    error_log(
+                        'Announcement Gmail notification failed: '
+                        . ($previousException ? $previousException->getMessage() : $exception->getMessage())
+                    );
+                    workspace_notice(
+                        'Announcement published to the portal, but Gmail could not send the notification. '
+                        . $exception->getMessage(),
+                        'error'
+                    );
+                }
+            }
+        }
+    } elseif ($action === 'send_announcement_email') {
+        $announcementId = filter_var($_POST['announcement_id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$announcementId) {
+            workspace_notice('Choose a valid announcement.', 'error');
+        } else {
+            $stmt = db()->prepare(
+                'SELECT title, target_audience, content
+                 FROM announcement
+                 WHERE announcement_id=? AND recipient_student_id IS NULL
+                   AND application_id IS NULL AND is_published=1'
+            );
+            $stmt->execute([$announcementId]);
+            $announcement = $stmt->fetch();
+            if (!$announcement) {
+                workspace_notice('Announcement was not found or is not available to email.', 'error');
+            } else {
+                try {
+                    $delivery = $deliverAnnouncementEmail(
+                        (string)$announcement['title'],
+                        (string)$announcement['target_audience'],
+                        (string)$announcement['content']
+                    );
+                    if ($delivery['total'] === 0) {
+                        workspace_notice('No approved students match this announcement audience.', 'error');
+                    } else {
+                        $message = 'Gmail sent to ' . $delivery['sent'] . ' of '
+                            . $delivery['total'] . ' targeted students.';
+                        if ($delivery['failed'] > 0) {
+                            $message .= ' ' . $delivery['failed'] . ' email(s) failed.';
+                        }
+                        workspace_notice($message, $delivery['failed'] > 0 ? 'error' : 'success');
+                    }
+                } catch (GmailNotificationException $exception) {
+                    $previousException = $exception->getPrevious();
+                    error_log(
+                        'Announcement Gmail notification failed: '
+                        . ($previousException ? $previousException->getMessage() : $exception->getMessage())
+                    );
+                    workspace_notice(
+                        'Gmail could not send this announcement. ' . $exception->getMessage(),
+                        'error'
+                    );
+                }
+            }
         }
     } elseif ($action === 'delete_announcement') {
         $announcementId = filter_var($_POST['announcement_id'] ?? null, FILTER_VALIDATE_INT);
@@ -1587,7 +1687,10 @@ $audiences = [
                                         <time><?= e(date('F j, Y', strtotime($announcement['date_posted']))) ?></time>
                                     </div>
                                     <div class="workspace-announcement-actions">
-                                        <button class="workspace-button secondary small" type="button" disabled title="Gmail delivery is not configured">Send via Gmail</button>
+                                        <form method="post" data-send-announcement>
+                                            <?= $csrfField ?><input type="hidden" name="return_view" value="announcements"><input type="hidden" name="return_q" value="<?= e($announcementSearch) ?>"><input type="hidden" name="action" value="send_announcement_email"><input type="hidden" name="announcement_id" value="<?= (int)$announcement['announcement_id'] ?>">
+                                            <button class="workspace-button secondary small" type="submit">Send via Gmail</button>
+                                        </form>
                                         <button class="workspace-button secondary small" type="button" data-edit-announcement data-id="<?= (int)$announcement['announcement_id'] ?>" data-title="<?= e($announcement['title']) ?>" data-audience="<?= e($announcement['target_audience']) ?>" data-content="<?= e($announcement['content']) ?>">Edit</button>
                                         <form method="post">
                                             <?= $csrfField ?><input type="hidden" name="return_view" value="announcements"><input type="hidden" name="return_q" value="<?= e($announcementSearch) ?>"><input type="hidden" name="action" value="delete_announcement"><input type="hidden" name="announcement_id" value="<?= (int)$announcement['announcement_id'] ?>">
@@ -1621,7 +1724,8 @@ $audiences = [
                             <select name="target_audience" id="announcement-audience" required><?php foreach ($audiences as $audience): ?><option value="<?= e($audience) ?>"><?= e($audience) ?></option><?php endforeach; ?></select>
                         </label>
                         <label>Announcement details *<textarea name="content" id="announcement-content" rows="6" maxlength="10000" required></textarea></label>
-                        <label class="workspace-announcement-email-option"><input type="checkbox" disabled> Also send this announcement via Gmail to targeted students</label>
+                        <label class="workspace-announcement-email-option"> <input type="checkbox" name="send_email" value="1"> Also email this announcement to its targeted students</label>
+                        <p class="workspace-form-hint">This option emails only students who can see the announcement in the portal. For saved announcements, use “Send via Gmail.”</p>
                         <div class="workspace-modal-actions">
                             <button class="workspace-button secondary" type="button" data-close-dialog>Cancel</button>
                             <button class="workspace-button" type="submit" id="announcement-submit">Save Announcement</button>
@@ -1759,12 +1863,14 @@ $audiences = [
         const titleField = document.getElementById('announcement-title');
         const audienceField = document.getElementById('announcement-audience');
         const contentField = document.getElementById('announcement-content');
+        const emailCheckbox = announcementForm.querySelector('[name="send_email"]');
         const dialogTitle = document.getElementById('announcement-dialog-title');
         const submitButton = document.getElementById('announcement-submit');
 
         document.querySelector('[data-new-announcement]')?.addEventListener('click', () => {
             announcementForm.reset();
             idField.value = '';
+            emailCheckbox.disabled = false;
             dialogTitle.textContent = 'Post New Announcement';
             submitButton.textContent = 'Save Announcement';
             announcementDialog.showModal();
@@ -1776,12 +1882,22 @@ $audiences = [
                 titleField.value = button.dataset.title;
                 audienceField.value = button.dataset.audience;
                 contentField.value = button.dataset.content;
+                emailCheckbox.checked = false;
+                emailCheckbox.disabled = true;
                 dialogTitle.textContent = 'Edit Announcement';
                 submitButton.textContent = 'Update Announcement';
                 announcementDialog.showModal();
             });
         });
     }
+
+    document.querySelectorAll('[data-send-announcement]').forEach(form => {
+        form.addEventListener('submit', event => {
+            if (!window.confirm('Send this announcement by email to all students in its target audience?')) {
+                event.preventDefault();
+            }
+        });
+    });
 
     document.querySelectorAll('.workspace-modal').forEach(dialog => {
         dialog.addEventListener('click', event => {

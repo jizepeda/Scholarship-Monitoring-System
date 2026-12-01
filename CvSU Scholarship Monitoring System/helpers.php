@@ -74,25 +74,9 @@ function send_document_correction_email(
     string $programName,
     array $corrections
 ): void {
-    $gmailAddress = getenv('CVSU_GMAIL_ADDRESS');
-    $gmailAppPassword = getenv('CVSU_GMAIL_APP_PASSWORD');
-    if (
-        !is_string($gmailAddress)
-        || !filter_var($gmailAddress, FILTER_VALIDATE_EMAIL)
-        || !is_string($gmailAppPassword)
-        || trim($gmailAppPassword) === ''
-    ) {
-        throw new GmailNotificationException('Gmail SMTP settings are not configured.');
-    }
     if (!filter_var($recipientEmail, FILTER_VALIDATE_EMAIL) || !$corrections) {
         throw new InvalidArgumentException('A valid recipient and at least one correction are required.');
     }
-
-    $autoloadPath = __DIR__ . '/vendor/autoload.php';
-    if (!is_file($autoloadPath)) {
-        throw new GmailNotificationException('Email dependencies are not installed.');
-    }
-    require_once $autoloadPath;
 
     $escape = static fn(string $value): string => htmlspecialchars(
         $value,
@@ -112,17 +96,7 @@ function send_document_correction_email(
     }
 
     try {
-        $mailer = new \PHPMailer\PHPMailer\PHPMailer(true);
-        $mailer->isSMTP();
-        $mailer->Host = 'smtp.gmail.com';
-        $mailer->SMTPAuth = true;
-        $mailer->Username = $gmailAddress;
-        $mailer->Password = preg_replace('/\s+/', '', $gmailAppPassword);
-        $mailer->SMTPSecure = \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
-        $mailer->Port = 587;
-        $mailer->Timeout = 15;
-        $mailer->CharSet = 'UTF-8';
-        $mailer->setFrom($gmailAddress, 'CvSU Bacoor OSAS');
+        $mailer = create_gmail_mailer();
         $mailer->addAddress($recipientEmail, $recipientName);
         $mailer->Subject = 'Document correction requested - CvSU Scholarship Portal';
         $mailer->isHTML(true);
@@ -138,6 +112,95 @@ function send_document_correction_email(
     } catch (\PHPMailer\PHPMailer\Exception $exception) {
         throw new GmailNotificationException('Gmail delivery failed.', 0, $exception);
     }
+}
+
+function create_gmail_mailer(bool $keepAlive = false): \PHPMailer\PHPMailer\PHPMailer {
+    $gmailAddress = getenv('CVSU_GMAIL_ADDRESS');
+    $gmailAppPassword = getenv('CVSU_GMAIL_APP_PASSWORD');
+    if (
+        !is_string($gmailAddress)
+        || !filter_var($gmailAddress, FILTER_VALIDATE_EMAIL)
+        || !is_string($gmailAppPassword)
+        || trim($gmailAppPassword) === ''
+    ) {
+        throw new GmailNotificationException('Gmail SMTP settings are not configured.');
+    }
+
+    $autoloadPath = __DIR__ . '/vendor/autoload.php';
+    if (!is_file($autoloadPath)) {
+        throw new GmailNotificationException('Email dependencies are not installed.');
+    }
+    require_once $autoloadPath;
+
+    $mailer = new \PHPMailer\PHPMailer\PHPMailer(true);
+    $mailer->isSMTP();
+    $mailer->Host = 'smtp.gmail.com';
+    $mailer->SMTPAuth = true;
+    $mailer->Username = $gmailAddress;
+    $mailer->Password = preg_replace('/\s+/', '', $gmailAppPassword);
+    $mailer->SMTPSecure = \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+    $mailer->Port = 587;
+    $mailer->Timeout = 15;
+    $mailer->CharSet = 'UTF-8';
+    $mailer->setFrom($gmailAddress, 'CvSU Bacoor OSAS');
+    $mailer->SMTPKeepAlive = $keepAlive;
+
+    return $mailer;
+}
+
+function send_announcement_emails(array $recipients, string $title, string $content): array {
+    if ($title === '' || $content === '') {
+        throw new InvalidArgumentException('An announcement title and message are required.');
+    }
+    if (!$recipients) {
+        return ['sent' => 0, 'failed' => 0];
+    }
+
+    $mailer = create_gmail_mailer(true);
+    $escape = static fn(string $value): string => htmlspecialchars(
+        $value,
+        ENT_QUOTES | ENT_SUBSTITUTE,
+        'UTF-8'
+    );
+    $sent = 0;
+    $failed = 0;
+
+    try {
+        foreach ($recipients as $recipient) {
+            $email = is_string($recipient['gmail'] ?? null) ? trim($recipient['gmail']) : '';
+            $name = trim(
+                (is_string($recipient['first_name'] ?? null) ? $recipient['first_name'] : '')
+                . ' '
+                . (is_string($recipient['last_name'] ?? null) ? $recipient['last_name'] : '')
+            );
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $failed++;
+                continue;
+            }
+
+            try {
+                $mailer->clearAddresses();
+                $mailer->addAddress($email, $name);
+                $mailer->Subject = 'CvSU Scholarship Portal announcement: ' . $title;
+                $mailer->isHTML(true);
+                $mailer->Body = '<p>Hello ' . $escape($name) . ',</p>'
+                    . '<h2>' . $escape($title) . '</h2>'
+                    . '<p>' . nl2br($escape($content)) . '</p>'
+                    . '<p>Sign in to the CvSU Scholarship Portal to view this announcement.</p>';
+                $mailer->AltBody = "Hello {$name},\n\n{$title}\n\n{$content}\n\n"
+                    . 'Sign in to the CvSU Scholarship Portal to view this announcement.';
+                $mailer->send();
+                $sent++;
+            } catch (\PHPMailer\PHPMailer\Exception $exception) {
+                $failed++;
+                error_log('Announcement Gmail delivery failed: ' . $exception->getMessage());
+            }
+        }
+    } finally {
+        $mailer->smtpClose();
+    }
+
+    return ['sent' => $sent, 'failed' => $failed];
 }
 function validate_application_document_upload(array $file): array {
     $uploadError = filter_var($file['error'] ?? UPLOAD_ERR_NO_FILE, FILTER_VALIDATE_INT);
