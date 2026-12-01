@@ -62,13 +62,6 @@ $importantRules = $selectedProgram && $selectedProgram['important_rules_text']
 </header>
 
 <main class="portal-main">
-    <nav class="application-steps" aria-label="Scholarship application steps">
-        <a class="<?= $selectedProgram ? '' : 'active' ?>" href="index.php">1. Programs</a>
-        <span class="<?= $selectedProgram ? 'active' : '' ?>">2. Process &amp; Requirement</span>
-        <a href="<?= $selectedProgram ? 'apply.php?program_id=' . (int)$selectedProgram['scholarship_program_id'] : '#programs' ?>">3. Applying</a>
-        <a href="login.php">4. After Applying</a>
-    </nav>
-
     <?php if ($selectedProgram): ?>
         <section class="portal-section process-section">
             <a class="back-link" href="index.php">&larr; Back to Scholarship Programs</a>
@@ -78,13 +71,7 @@ $importantRules = $selectedProgram && $selectedProgram['important_rules_text']
                 <p><?= e($selectedProgram['implementing_body'] ?? '') ?><?= $selectedProgram['slots_label'] ? ' · ' . e($selectedProgram['slots_label']) : '' ?></p>
             </div>
 
-            <h2>Application Procedure</h2>
-            <ol class="procedure-list">
-                <li><span>1</span><div><strong>Submit your student application</strong><p>Fill out the online application with your official CvSU Bacoor student-record details. No portal password is needed yet.</p></div></li>
-                <li><span>2</span><div><strong>Bring your physical requirements</strong><p>Submit the listed hard-copy documents to the OSAS Scholarship Unit for verification.</p></div></li>
-                <li><span>3</span><div><strong>Wait for OSAS verification</strong><p>The coordinator will review your application, documents, and scholarship eligibility.</p></div></li>
-                <li><span>4</span><div><strong>Receive your portal account</strong><p>After approval and document verification, the coordinator creates your account so you can track updates and announcements.</p></div></li>
-            </ol>
+            <p class="application-eligibility-note">Create your student account first. Registration does not apply for this scholarship. After signing in, choose this program under Scholarship Programs in your student workspace to submit an application.</p>
 
             <?php if ($requiredDocuments): ?>
                 <section class="requirements-panel">
@@ -102,7 +89,7 @@ $importantRules = $selectedProgram && $selectedProgram['important_rules_text']
 
             <div class="portal-actions">
                 <a class="secondary-button" href="index.php">Back</a>
-                <a class="primary-button" href="apply.php?program_id=<?= (int)$selectedProgram['scholarship_program_id'] ?>">Apply Now</a>
+                <a class="primary-button" href="register.php">Apply Now</a>
             </div>
         </section>
     <?php else: ?>
