@@ -1,8 +1,11 @@
 <?php
 require_once __DIR__ . '/helpers.php';
 
-if (user() && user()['role'] === 'student') {
-    redirect('student/dashboard.php?view=programs');
+$authenticatedUser = user();
+if ($authenticatedUser) {
+    redirect($authenticatedUser['role'] === 'coordinator'
+        ? 'coordinator/dashboard.php'
+        : 'student/dashboard.php?view=programs');
 }
 
 if (!isset($_SESSION['registration_csrf'])) {
@@ -263,7 +266,7 @@ $activeTermLabel = $activeTerm
                 <p class="card-subtitle">Student-provided details; official records are validated by the Registrar.</p>
                 <div class="student-registration-grid">
                     <label>Student number *
-                        <input id="registrationStudentNo" name="student_no" inputmode="numeric" pattern="[0-9]{5,12}" minlength="5" maxlength="12" value="<?= e($formValue('student_no')) ?>" required>
+                        <input id="registrationStudentNo" name="student_no" inputmode="numeric" pattern="[0-9]{5,12}" minlength="5" maxlength="12" placeholder="e.g., 20261088" value="<?= e($formValue('student_no')) ?>" required>
                         <small class="registration-hint">Enter your student number (5 to 12 digits).</small>
                     </label>
                     <label>Course *
@@ -298,7 +301,7 @@ $activeTermLabel = $activeTerm
                         <small class="registration-hint">Your current residential address.</small>
                     </label>
                     <label>Gmail address *
-                        <input type="email" name="gmail" maxlength="120" placeholder="name@cvsu.edu.ph" autocomplete="email" value="<?= e($formValue('gmail')) ?>" required>
+                        <input type="email" name="gmail" maxlength="120" placeholder="student@gmail.com" autocomplete="email" value="<?= e($formValue('gmail')) ?>" required>
                         <small class="registration-hint">Use your school Gmail address to sign in.</small>
                     </label>
                     <label>Phone number *

@@ -169,7 +169,7 @@ $stmt->execute([$studentId, $activeTermId ?: 0]);
 $currentEnrollment = $stmt->fetch() ?: null;
 $stmt = db()->prepare(
     "SELECT p.scholarship_program_id, p.code, p.program_name, p.implementing_body,
-            p.slots_label, p.min_gwa, p.important_rules_text,
+            p.slots_label, p.min_gwa, p.required_docs_text, p.important_rules_text,
             CASE WHEN EXISTS (
                 SELECT 1 FROM application a
                 JOIN enrollment e ON e.enrollment_id=a.enrollment_id
@@ -292,6 +292,7 @@ $navigation = [
                                 <h2><?= e($program['program_name']) ?></h2>
                                 <p class="workspace-program-provider"><?= e($program['implementing_body'] ?? 'CvSU Bacoor OSAS') ?><?= $program['slots_label'] ? ' · ' . e($program['slots_label']) : '' ?></p>
                                 <?php if ($program['min_gwa'] !== null && $program['min_gwa'] !== ''): ?><p><strong>Minimum GWA:</strong> <?= e((string)$program['min_gwa']) ?></p><?php endif; ?>
+                                <?php if ($program['required_docs_text']): ?><p><strong>Physical requirements:</strong><br><?= nl2br(e($program['required_docs_text'])) ?></p><?php endif; ?>
                                 <?php if ($program['important_rules_text']): ?><p class="workspace-program-rule"><?= nl2br(e($program['important_rules_text'])) ?></p><?php endif; ?>
                                 <div class="workspace-program-card-actions">
                                     <?php if ($program['already_applied']): ?>
