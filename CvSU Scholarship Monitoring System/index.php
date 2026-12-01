@@ -3,7 +3,7 @@ require_once __DIR__ . '/helpers.php';
 
 $programs = db()->query(
     'SELECT scholarship_program_id, code, program_name, implementing_body, start_date, end_date,
-            slots_label, retention_rule, required_docs_text, important_rules_text
+            slots_label, retention_rule, required_docs_text, physical_docs_text, important_rules_text
      FROM scholarship_program
      WHERE is_open=1
      ORDER BY program_name'
@@ -28,6 +28,9 @@ if ($programId) {
 
 $requiredDocuments = $selectedProgram && $selectedProgram['required_docs_text']
     ? preg_split('/\R/', $selectedProgram['required_docs_text'], -1, PREG_SPLIT_NO_EMPTY)
+    : [];
+$physicalDocuments = $selectedProgram && $selectedProgram['physical_docs_text']
+    ? preg_split('/\R/', $selectedProgram['physical_docs_text'], -1, PREG_SPLIT_NO_EMPTY)
     : [];
 $importantRules = $selectedProgram && $selectedProgram['important_rules_text']
     ? preg_split('/\R/', $selectedProgram['important_rules_text'], -1, PREG_SPLIT_NO_EMPTY)
@@ -73,10 +76,17 @@ $importantRules = $selectedProgram && $selectedProgram['important_rules_text']
 
             <p class="application-eligibility-note">Create your student account first. Registration does not apply for this scholarship. After signing in, choose this program under Scholarship Programs in your student workspace to submit an application.</p>
 
-            <?php if ($requiredDocuments): ?>
+            <?php if ($requiredDocuments || $physicalDocuments): ?>
                 <section class="requirements-panel">
-                    <h2>Physical Requirements</h2>
-                    <ul><?php foreach ($requiredDocuments as $document): ?><li><?= e($document) ?></li><?php endforeach; ?></ul>
+                    <h2><?= $physicalDocuments ? 'Documents to upload and pass physically' : 'Documents to upload' ?></h2>
+                    <?php if ($requiredDocuments): ?>
+                        <?php if ($physicalDocuments): ?><p><strong>Upload digitally (backup copies):</strong></p><?php endif; ?>
+                        <ul><?php foreach ($requiredDocuments as $document): ?><li><?= e($document) ?></li><?php endforeach; ?></ul>
+                    <?php endif; ?>
+                    <?php if ($physicalDocuments): ?>
+                        <p><strong>Pass physically in person:</strong></p>
+                        <ul><?php foreach ($physicalDocuments as $document): ?><li><?= e($document) ?></li><?php endforeach; ?></ul>
+                    <?php endif; ?>
                 </section>
             <?php endif; ?>
 

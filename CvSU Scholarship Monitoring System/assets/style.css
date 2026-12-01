@@ -3348,13 +3348,6 @@ nav.workspace-program-filters {
     padding-top: 4px;
 }
 
-.workspace-student-application-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-}
-
-.workspace-student-application-grid label,
 .workspace-student-upload-field {
     display: grid;
     min-width: 0;
@@ -3362,31 +3355,6 @@ nav.workspace-program-filters {
     color: #334155;
     font-size: 11px;
     font-weight: 700;
-}
-
-.workspace-student-application-grid input,
-.workspace-student-application-grid select {
-    width: 100%;
-    min-height: 40px;
-    margin: 0;
-    padding: 8px 10px;
-    border: 1px solid #d5deeb;
-    border-radius: 8px;
-    color: #1e293b;
-    background: #fff;
-    font: inherit;
-}
-
-.workspace-student-cor-checkbox {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    color: #475569;
-    font-size: 11px;
-}
-
-.workspace-student-cor-checkbox input {
-    margin: 2px 0 0;
 }
 
 .workspace-student-upload-help {
@@ -3460,7 +3428,6 @@ nav.workspace-program-filters {
         padding: 14px;
     }
 
-    .workspace-student-application-grid,
     .workspace-student-upload-list {
         grid-template-columns: minmax(0, 1fr);
     }

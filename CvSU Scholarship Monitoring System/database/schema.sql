@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS scholarship_program (
     slots_label VARCHAR(150),
     retention_rule TEXT,
     required_docs_text TEXT,
+    physical_docs_text TEXT,
     important_rules_text TEXT
 );
 
@@ -224,7 +225,7 @@ INSERT IGNORE INTO academic_term (school_year, semester, is_active) VALUES
 
 INSERT IGNORE INTO scholarship_program
     (code, program_name, implementing_body, min_gwa, is_open, start_date, end_date,
-     slots_label, retention_rule, required_docs_text, important_rules_text)
+     slots_label, retention_rule, required_docs_text, physical_docs_text, important_rules_text)
 VALUES
     (
         'PSP',
@@ -237,7 +238,8 @@ VALUES
         'Open to Enrolled Cavite Residents',
         'Must remain enrolled at CvSU Bacoor City Campus and upload complete, legible digital copies of all required documents.',
         'Applicant''s Personal Letter addressed to the Provincial Governor\nCertificate of Registration (COR) — 1st Sem AY 2026–2027\nCertificate of Grades (COG) with Dry Seal or signed Grade 12 card\nOriginal Barangay Clearance / Indigency with scholarship purpose\nPhotocopy of School ID or Government ID with three specimen signatures',
-        'Upload clear, complete digital copies of each required document.\nSubmit one application per student and review each file before submitting.'
+        'Applicant''s Personal Letter addressed to the Provincial Governor\nCertificate of Registration (COR) — 1st Sem AY 2026–2027\nCertificate of Grades (COG) with Dry Seal or signed Grade 12 card\nOriginal Barangay Clearance / Indigency with scholarship purpose\nPhotocopy of School ID or Government ID with three specimen signatures',
+        'Upload clear, complete digital copies of each required document.\nSubmit one application per student and review each file before submitting.\nUploaded digital copies are for backup only. Submit all required documents in person.'
     ),
     (
         'TES',
@@ -249,8 +251,9 @@ VALUES
         '2026-10-30',
         'UniFAST Priority 1 & 2 Slots',
         'Must remain enrolled and attending classes at CvSU Bacoor; no minimum GWA required.',
+        'Certified True Copy (CTC) of COR on A4 bond paper\nLandbank account details\nColored back-to-back photocopy of School ID',
         'Certified True Copy (CTC) of COR on A4 bond paper\nLandbank account details\nColored back-to-back photocopy of School ID\nOrdinary long white folder with plastic fastener',
-        'Students already receiving TES, TDP, DOST, or another StuFAP are not eligible.\nMust be currently enrolled at CvSU Bacoor City Campus.'
+        'Students already receiving TES, TDP, DOST, or another StuFAP are not eligible.\nMust be currently enrolled at CvSU Bacoor City Campus.\nUploaded digital copies are for backup only. Submit all required documents in person.'
     ),
     (
         'TDP',
@@ -263,7 +266,8 @@ VALUES
         '50 Slots (1st District of Cavite)',
         'Must remain enrolled and attending classes; cannot receive TES, DOST, or another StuFAP.',
         'Accomplished TDP Application Form\nPhotocopy of valid ID with three specimen signatures\nOriginal or CTC Certificate of Registration\nCertificate of Barangay Indigency for scholarship',
-        'Limited to 50 slots on a first-come, first-served basis for 1st District of Cavite residents.\nMust not be a beneficiary of another government-funded StuFAP.'
+        'Accomplished TDP Application Form\nPhotocopy of valid ID with three specimen signatures\nOriginal or CTC Certificate of Registration\nCertificate of Barangay Indigency for scholarship',
+        'Limited to 50 slots on a first-come, first-served basis for 1st District of Cavite residents.\nMust not be a beneficiary of another government-funded StuFAP.\nUploaded digital copies are for backup only. Submit all required documents in person.'
     ),
     (
         'PLDT',
@@ -276,7 +280,8 @@ VALUES
         '1st Year Education (BSED) Only',
         'Strictly for 1st-year BSED students; maintain GWA of 2.00 or better every semester.',
         'Certificate of Registration for 1st Year BSED\nCertified Copy of Grade 12 Report Card or latest COG\nPhotocopy of School ID with three specimen signatures',
-        'Open only to 1st Year Bachelor of Secondary Education (BSED) students.\nShifting course or GWA below 2.00 results in removal.'
+        'Certificate of Registration for 1st Year BSED\nCertified Copy of Grade 12 Report Card or latest COG\nPhotocopy of School ID with three specimen signatures',
+        'Open only to 1st Year Bachelor of Secondary Education (BSED) students.\nShifting course or GWA below 2.00 results in removal.\nUploaded digital copies are for backup only. Submit all required documents in person.'
     );
 
 -- Create a coordinator with a password hash:

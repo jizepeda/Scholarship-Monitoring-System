@@ -174,8 +174,7 @@ $latestApplication = $applications[0] ?? null;
 $activeTerm = db()->query('SELECT school_year, semester FROM academic_term WHERE is_active=1 LIMIT 1')->fetch();
 $activeTermId = db()->query('SELECT term_id FROM academic_term WHERE is_active=1 LIMIT 1')->fetchColumn();
 $stmt = db()->prepare(
-    'SELECT e.degree_program_id, e.year_level_id, e.gwa, e.units_enrolled, e.cor_submitted,
-            dp.code AS degree_code, dp.program_name AS degree_name, yl.year_level
+    'SELECT dp.code AS degree_code, dp.program_name AS degree_name, yl.year_level
      FROM enrollment e
      JOIN degree_program dp ON dp.degree_program_id=e.degree_program_id
      JOIN year_level yl ON yl.year_level_id=e.year_level_id
@@ -183,11 +182,9 @@ $stmt = db()->prepare(
 );
 $stmt->execute([$studentId, $activeTermId ?: 0]);
 $currentEnrollment = $stmt->fetch() ?: null;
-$degreePrograms = db()->query('SELECT degree_program_id, code, program_name FROM degree_program ORDER BY code')->fetchAll();
-$yearLevels = db()->query('SELECT year_level_id, year_level FROM year_level ORDER BY year_level_id')->fetchAll();
 $stmt = db()->prepare(
     "SELECT p.scholarship_program_id, p.code, p.program_name, p.implementing_body,
-            p.slots_label, p.min_gwa, p.required_docs_text, p.important_rules_text,
+            p.slots_label, p.min_gwa, p.required_docs_text, p.physical_docs_text, p.important_rules_text,
             CASE WHEN EXISTS (
                 SELECT 1 FROM application a
                 JOIN enrollment e ON e.enrollment_id=a.enrollment_id
@@ -324,12 +321,19 @@ $navigation = [
                                 ),
                                 static fn(string $requirement): bool => $requirement !== ''
                             ));
+                            $physicalDocuments = array_values(array_filter(
+                                array_map(
+                                    'trim',
+                                    preg_split('/\R/', (string)$program['physical_docs_text'], -1, PREG_SPLIT_NO_EMPTY) ?: []
+                                ),
+                                static fn(string $requirement): bool => $requirement !== ''
+                            ));
                             $dialogId = 'student-program-dialog-' . (int)$program['scholarship_program_id'];
                             ?>
                             <dialog class="workspace-modal workspace-student-application-dialog" id="<?= e($dialogId) ?>" aria-labelledby="<?= e($dialogId) ?>-title">
                                 <div class="workspace-modal-header">
                                     <div>
-                                        <h2 id="<?= e($dialogId) ?>-title"><?= e($program['program_name']) ?> (<?= e($program['code']) ?>) — Requirements &amp; Rules</h2>
+                                        <h2 id="<?= e($dialogId) ?>-title"><?= e($program['program_name']) ?> — Requirements &amp; Rules</h2>
                                         <p><?= e($program['implementing_body'] ?? 'CvSU Bacoor OSAS') ?><?= $program['slots_label'] ? ' · ' . e($program['slots_label']) : '' ?></p>
                                     </div>
                                     <button class="workspace-modal-close" type="button" data-close-student-program aria-label="Close requirements">×</button>
@@ -339,13 +343,20 @@ $navigation = [
                                         <p class="workspace-student-program-eligibility"><strong>Minimum GWA:</strong> <?= e((string)$program['min_gwa']) ?></p>
                                     <?php endif; ?>
                                     <section class="workspace-student-program-requirements">
-                                        <h3>Documents to upload</h3>
+                                        <h3><?= $physicalDocuments ? 'Documents to upload and pass physically' : 'Documents to upload' ?></h3>
                                         <?php if ($requiredDocuments): ?>
+                                            <?php if ($physicalDocuments): ?><p><strong>Upload digitally (backup copies):</strong></p><?php endif; ?>
                                             <ol>
                                                 <?php foreach ($requiredDocuments as $requirement): ?><li><?= e($requirement) ?></li><?php endforeach; ?>
                                             </ol>
-                                        <?php else: ?>
+                                        <?php elseif (!$physicalDocuments): ?>
                                             <p>No document uploads are configured for this scholarship.</p>
+                                        <?php endif; ?>
+                                        <?php if ($physicalDocuments): ?>
+                                            <p><strong>Pass physically in person:</strong></p>
+                                            <ol>
+                                                <?php foreach ($physicalDocuments as $requirement): ?><li><?= e($requirement) ?></li><?php endforeach; ?>
+                                            </ol>
                                         <?php endif; ?>
                                     </section>
                                     <?php if ($program['important_rules_text']): ?>
@@ -358,45 +369,15 @@ $navigation = [
                                         <p class="workspace-callout">You have already applied for this scholarship during the active term.</p>
                                     <?php elseif (!$activeTerm): ?>
                                         <p class="workspace-callout">Applications are unavailable because there is no active academic term.</p>
+                                    <?php elseif (!$currentEnrollment): ?>
+                                        <p class="workspace-callout">Applications are unavailable because your enrollment for the active term could not be found. Please contact the scholarship coordinator.</p>
                                     <?php else: ?>
                                         <form class="workspace-student-application-form" method="post" action="apply.php" enctype="multipart/form-data">
                                             <?= $csrfField ?>
                                             <input type="hidden" name="program_id" value="<?= (int)$program['scholarship_program_id'] ?>">
-                                            <h3>Application Information</h3>
-                                            <div class="workspace-student-application-grid">
-                                                <label>Degree program *
-                                                    <select name="degree_program_id" required>
-                                                        <option value="" disabled <?= !$currentEnrollment ? 'selected' : '' ?>>Select your degree program</option>
-                                                        <?php foreach ($degreePrograms as $degreeProgram): ?>
-                                                            <option value="<?= (int)$degreeProgram['degree_program_id'] ?>" <?= (string)($currentEnrollment['degree_program_id'] ?? '') === (string)$degreeProgram['degree_program_id'] ? 'selected' : '' ?>><?= e($degreeProgram['code'] . ' — ' . $degreeProgram['program_name']) ?></option>
-                                                        <?php endforeach; ?>
-                                                    </select>
-                                                </label>
-                                                <label>Year level *
-                                                    <select name="year_level_id" required>
-                                                        <option value="" disabled <?= !$currentEnrollment ? 'selected' : '' ?>>Select your year level</option>
-                                                        <?php foreach ($yearLevels as $level): ?>
-                                                            <option value="<?= (int)$level['year_level_id'] ?>" <?= (string)($currentEnrollment['year_level_id'] ?? '') === (string)$level['year_level_id'] ? 'selected' : '' ?>><?= e($level['year_level']) ?></option>
-                                                        <?php endforeach; ?>
-                                                    </select>
-                                                </label>
-                                                <label>Current GWA (1.00–5.00) *
-                                                    <input type="number" name="gwa" min="1" max="5" step="0.01" value="<?= e((string)($currentEnrollment['gwa'] ?? '')) ?>" required>
-                                                </label>
-                                                <label>Units enrolled *
-                                                    <input type="number" name="units_enrolled" min="1" value="<?= e((string)($currentEnrollment['units_enrolled'] ?? '')) ?>" required>
-                                                </label>
-                                                <label>Annual family income *
-                                                    <input type="number" name="family_income" min="0" step="0.01" required>
-                                                </label>
-                                            </div>
-                                            <label class="workspace-student-cor-checkbox">
-                                                <input type="checkbox" name="cor_submitted" <?= !empty($currentEnrollment['cor_submitted']) ? 'checked' : '' ?>>
-                                                Certificate of Registration included with my uploads
-                                            </label>
                                             <?php if ($requiredDocuments): ?>
                                                 <h3>Upload Required Documents</h3>
-                                                <p class="workspace-student-upload-help">Upload one PDF, JPG, or PNG file for each requirement. Maximum 5 MB per file.</p>
+                                                <p class="workspace-student-upload-help">Upload one PDF, JPG, or PNG file for each requirement, up to 5 MB per file.</p>
                                                 <div class="workspace-student-upload-list">
                                                     <?php foreach ($requiredDocuments as $index => $requirement): ?>
                                                         <label class="workspace-student-upload-field">

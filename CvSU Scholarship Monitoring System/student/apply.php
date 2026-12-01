@@ -27,23 +27,17 @@ $requiredDocuments = $selectedProgram
     ))
     : [];
 
-$degreeProgramId = filter_var($_POST['degree_program_id'] ?? null, FILTER_VALIDATE_INT);
-$yearLevelId = filter_var($_POST['year_level_id'] ?? null, FILTER_VALIDATE_INT);
-$gwa = filter_var($_POST['gwa'] ?? null, FILTER_VALIDATE_FLOAT);
-$units = filter_var($_POST['units_enrolled'] ?? null, FILTER_VALIDATE_INT);
-$income = filter_var($_POST['family_income'] ?? null, FILTER_VALIDATE_FLOAT);
-$degreeCode = false;
-$yearName = false;
-
-if (is_int($degreeProgramId) && $degreeProgramId > 0) {
-    $validDegree = db()->prepare('SELECT code FROM degree_program WHERE degree_program_id=?');
-    $validDegree->execute([$degreeProgramId]);
-    $degreeCode = $validDegree->fetchColumn();
-}
-if (is_int($yearLevelId) && $yearLevelId > 0) {
-    $validYear = db()->prepare('SELECT year_level FROM year_level WHERE year_level_id=?');
-    $validYear->execute([$yearLevelId]);
-    $yearName = $validYear->fetchColumn();
+$enrollment = null;
+if ($termId) {
+    $stmt = db()->prepare(
+        'SELECT e.enrollment_id, dp.code AS degree_code, yl.year_level
+         FROM enrollment e
+         JOIN degree_program dp ON dp.degree_program_id=e.degree_program_id
+         JOIN year_level yl ON yl.year_level_id=e.year_level_id
+         WHERE e.student_id=? AND e.term_id=? LIMIT 1'
+    );
+    $stmt->execute([user()['id'], $termId]);
+    $enrollment = $stmt->fetch() ?: null;
 }
 
 $error = null;
@@ -53,17 +47,11 @@ if (!workspace_csrf_valid()) {
     $error = 'There is no active academic term. Please contact the scholarship coordinator.';
 } elseif (!$programId || !$selectedProgram) {
     $error = 'This scholarship is no longer open for applications.';
-} elseif (
-    !$degreeProgramId || !$yearLevelId
-    || $degreeCode === false || $yearName === false
-    || $gwa === false || $gwa === null || $gwa < 1 || $gwa > 5
-    || $units === false || $units === null || $units < 1
-    || $income === false || $income === null || $income < 0
-) {
-    $error = 'Please provide valid application and academic information.';
+} elseif (!$enrollment) {
+    $error = 'Your enrollment for the active term could not be found. Please contact the scholarship coordinator.';
 } elseif (
     $selectedProgram['code'] === 'PLDT'
-    && ($degreeCode !== 'BSED' || $yearName !== '1st Year')
+    && ($enrollment['degree_code'] !== 'BSED' || $enrollment['year_level'] !== '1st Year')
 ) {
     $error = 'PLDT Gabay Guro is only open to first-year BSED (Education) students.';
 }
@@ -118,36 +106,12 @@ $movedFiles = [];
 $storageError = false;
 try {
     db()->beginTransaction();
-    $enrollmentStatusId = db()->query(
-        "SELECT enrollment_status_id FROM enrollment_status WHERE status_name='Enrolled'"
-    )->fetchColumn();
-    if ($enrollmentStatusId === false) {
-        throw new RuntimeException('The Enrolled status is not configured.');
-    }
-
-    $stmt = db()->prepare(
-        'INSERT INTO enrollment
-         (student_id, term_id, degree_program_id, enrollment_status_id, year_level_id, gwa, units_enrolled, cor_submitted)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE degree_program_id=VALUES(degree_program_id),
-         enrollment_status_id=VALUES(enrollment_status_id), year_level_id=VALUES(year_level_id),
-         gwa=VALUES(gwa), units_enrolled=VALUES(units_enrolled), cor_submitted=VALUES(cor_submitted)'
-    );
-    $stmt->execute([
-        user()['id'], $termId, $degreeProgramId, $enrollmentStatusId, $yearLevelId,
-        $gwa, $units, isset($_POST['cor_submitted']) ? 1 : 0
-    ]);
-
-    $stmt = db()->prepare('SELECT enrollment_id FROM enrollment WHERE student_id=? AND term_id=?');
-    $stmt->execute([user()['id'], $termId]);
-    $enrollmentId = (int)$stmt->fetchColumn();
-
     $stmt = db()->prepare(
         'INSERT INTO application
-         (enrollment_id, scholarship_program_id, application_status_id, family_income, applied_date)
-         VALUES (?, ?, ?, ?, CURDATE())'
+         (enrollment_id, scholarship_program_id, application_status_id, applied_date)
+         VALUES (?, ?, ?, CURDATE())'
     );
-    $stmt->execute([$enrollmentId, $programId, status_id('Pending'), $income]);
+    $stmt->execute([(int)$enrollment['enrollment_id'], $programId, status_id('Pending')]);
     $applicationId = (int)db()->lastInsertId();
 
     $documentStmt = db()->prepare(

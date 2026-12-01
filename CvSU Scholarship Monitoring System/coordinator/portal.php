@@ -105,6 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $slots = is_string($_POST['slots_label'] ?? null) ? trim($_POST['slots_label']) : '';
         $retention = is_string($_POST['retention_rule'] ?? null) ? trim($_POST['retention_rule']) : '';
         $documents = is_string($_POST['required_docs_text'] ?? null) ? trim($_POST['required_docs_text']) : '';
+        $physicalDocuments = is_string($_POST['physical_docs_text'] ?? null) ? trim($_POST['physical_docs_text']) : '';
         $rules = is_string($_POST['important_rules_text'] ?? null) ? trim($_POST['important_rules_text']) : '';
         $isOpen = ($_POST['is_open'] ?? '') === '1' ? 1 : 0;
 
@@ -112,18 +113,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             workspace_notice('Choose a program and enter valid dates.', 'error');
         } elseif ($startDate !== '' && $endDate !== '' && $startDate > $endDate) {
             workspace_notice('The end date must be on or after the start date.', 'error');
-        } elseif (strlen($slots) > 150 || strlen($retention) > 10000 || strlen($documents) > 20000 || strlen($rules) > 20000) {
+        } elseif (
+            strlen($slots) > 150 || strlen($retention) > 10000
+            || strlen($documents) > 20000 || strlen($physicalDocuments) > 20000
+            || strlen($rules) > 20000
+        ) {
             workspace_notice('One or more program details are too long.', 'error');
         } else {
             $stmt = db()->prepare(
                 'UPDATE scholarship_program
                  SET is_open=?, start_date=?, end_date=?, slots_label=?, retention_rule=?,
-                     required_docs_text=?, important_rules_text=?
+                     required_docs_text=?, physical_docs_text=?, important_rules_text=?
                  WHERE scholarship_program_id=?'
             );
             $stmt->execute([
                 $isOpen, $startDate ?: null, $endDate ?: null, $slots ?: null,
-                $retention ?: null, $documents ?: null, $rules ?: null, $programId
+                $retention ?: null, $documents ?: null, $physicalDocuments ?: null, $rules ?: null, $programId
             ]);
             workspace_notice('Scholarship program details saved.');
         }
@@ -684,7 +689,7 @@ $notice = take_workspace_notice();
 $programs = db()->query(
     'SELECT scholarship_program_id, code, program_name, implementing_body, min_gwa,
             is_open, start_date, end_date, slots_label, retention_rule,
-            required_docs_text, important_rules_text
+            required_docs_text, physical_docs_text, important_rules_text
      FROM scholarship_program ORDER BY program_name'
 )->fetchAll();
 $applications = db()->query(
@@ -1053,7 +1058,7 @@ $audiences = [
                 </section>
 
             <?php elseif ($view === 'programs'): ?>
-                <div class="workspace-page-heading"><div><h1>Scholarship Programs Management</h1><p>Open or close programs, set application dates, and edit required documents and important rules.</p></div></div>
+                <div class="workspace-page-heading"><div><h1>Scholarship Programs Management</h1><p>Open or close programs, set application dates, and edit upload requirements, physical hand-ins, and important rules.</p></div></div>
                 <?php if (!$programs): ?><section class="workspace-panel"><p class="workspace-empty">No scholarship programs are configured.</p></section><?php else: ?>
                     <section class="workspace-program-grid">
                         <?php foreach ($programs as $program): ?>
@@ -1078,6 +1083,7 @@ $audiences = [
                                     <input type="hidden" name="slots_label" value="<?= e($program['slots_label'] ?? '') ?>">
                                     <input type="hidden" name="retention_rule" value="<?= e($program['retention_rule'] ?? '') ?>">
                                     <input type="hidden" name="required_docs_text" value="<?= e($program['required_docs_text'] ?? '') ?>">
+                                    <input type="hidden" name="physical_docs_text" value="<?= e($program['physical_docs_text'] ?? '') ?>">
                                     <input type="hidden" name="important_rules_text" value="<?= e($program['important_rules_text'] ?? '') ?>">
                                     <div class="workspace-program-card-actions">
                                         <button class="workspace-button secondary" type="button" data-open-program-dialog="<?= $programId ?>">Edit Requirements &amp; Rules</button>
@@ -1088,7 +1094,7 @@ $audiences = [
                                     <div class="workspace-modal-header">
                                         <div>
                                             <h2 id="program-dialog-title-<?= $programId ?>">Edit <?= e($program['code']) ?> Program Details, Requirements &amp; Rules</h2>
-                                            <p>Update eligibility information, required documents, and important reminders.</p>
+                                            <p>Update eligibility information, upload requirements, physical hand-ins, and important reminders.</p>
                                         </div>
                                         <button class="workspace-modal-close" type="button" data-close-dialog aria-label="Close program editor">×</button>
                                     </div>
@@ -1097,7 +1103,8 @@ $audiences = [
                                         <input type="hidden" name="start_date" value="<?= e($program['start_date'] ?? '') ?>"><input type="hidden" name="end_date" value="<?= e($program['end_date'] ?? '') ?>"><input type="hidden" name="is_open" value="<?= $programIsOpen ? '1' : '0' ?>">
                                         <label>Eligibility / slots summary<input name="slots_label" maxlength="150" value="<?= e($program['slots_label'] ?? '') ?>"></label>
                                         <label>Program description &amp; retention rule<textarea name="retention_rule" rows="3" maxlength="10000"><?= e($program['retention_rule'] ?? '') ?></textarea></label>
-                                        <label>Physical requirements (one per line)<textarea name="required_docs_text" rows="5" maxlength="20000"><?= e($program['required_docs_text'] ?? '') ?></textarea></label>
+                                        <label>Documents to upload (one per line)<textarea name="required_docs_text" rows="5" maxlength="20000"><?= e($program['required_docs_text'] ?? '') ?></textarea></label>
+                                        <label>Documents to pass physically (one per line)<textarea name="physical_docs_text" rows="3" maxlength="20000"><?= e($program['physical_docs_text'] ?? '') ?></textarea></label>
                                         <label>Important rules &amp; reminders (one per line)<textarea name="important_rules_text" rows="4" maxlength="20000"><?= e($program['important_rules_text'] ?? '') ?></textarea></label>
                                         <div class="workspace-modal-actions">
                                             <button class="workspace-button secondary" type="button" data-close-dialog>Cancel</button>
@@ -1139,7 +1146,7 @@ $audiences = [
                 </section>
 
             <?php elseif ($view === 'checklist'): ?>
-                <div class="workspace-page-heading"><div><h1>Physical Requirements Checklist</h1><p>Verify hard-copy requirements. Applications are approved automatically when complete and remain pending while anything is missing.</p></div></div>
+                <div class="workspace-page-heading"><div><h1>Uploaded Document Checklist</h1><p>Review and verify uploaded documents. Check any separately listed physical hand-ins before final approval.</p></div></div>
                 <?php if ($selectedApplication): ?><p class="workspace-checklist-back"><a href="dashboard.php?view=checklist">← Show all applicants</a></p><?php endif; ?>
                 <section class="workspace-panel workspace-checklist-table-panel">
                     <div class="workspace-checklist-toolbar">
