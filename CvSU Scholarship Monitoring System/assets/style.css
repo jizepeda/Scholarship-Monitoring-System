@@ -2800,7 +2800,7 @@ nav.workspace-program-filters {
 
 .grantee-accounts-table th:nth-child(1),
 .grantee-accounts-table td:nth-child(1) {
-    width: 5%;
+    width: 7%;
 }
 
 .grantee-accounts-table th:nth-child(2),
@@ -2835,7 +2835,7 @@ nav.workspace-program-filters {
 
 .grantee-accounts-table th:nth-child(8),
 .grantee-accounts-table td:nth-child(8) {
-    width: 12%;
+    width: 10%;
 }
 
 .grantee-accounts-table td:last-child {

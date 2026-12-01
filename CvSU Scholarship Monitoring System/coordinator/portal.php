@@ -530,12 +530,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $placeholders = implode(',', array_fill(0, count($granteeIds), '?'));
                 $stmt = db()->prepare(
                     "SELECT g.grantee_id, g.application_id, s.student_id, s.account_status, s.password_hash,
-                            ast.status_name AS application_status,
-                            (SELECT COUNT(*) FROM application_document d
-                             WHERE d.application_id=a.application_id) AS document_total,
-                            (SELECT COUNT(*) FROM application_document d
-                             WHERE d.application_id=a.application_id
-                               AND d.submission_status='Submitted') AS document_submitted
+                            ast.status_name AS application_status
                      FROM grantee g
                      JOIN application a ON a.application_id=g.application_id
                      JOIN application_status ast ON ast.application_status_id=a.application_status_id
@@ -552,11 +547,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $account['application_status'] !== 'Approved'
                         || $account['account_status'] !== 'approved'
                         || $account['password_hash'] === null
-                        || (int)$account['document_total'] < 1
-                        || (int)$account['document_total'] !== (int)$account['document_submitted']
                     ) {
                         $allAccountsEligible = false;
                         break;
+                    }
+                }
+                if ($allAccountsEligible) {
+                    $applicationIds = array_values(array_unique(array_map(
+                        static fn(array $account): int => (int)$account['application_id'],
+                        $selectedAccounts
+                    )));
+                    $documentPlaceholders = implode(',', array_fill(0, count($applicationIds), '?'));
+                    $stmt = db()->prepare(
+                        "SELECT application_id, submission_status
+                         FROM application_document
+                         WHERE application_id IN ($documentPlaceholders)
+                         FOR UPDATE"
+                    );
+                    $stmt->execute($applicationIds);
+                    $documentStatusesByApplication = [];
+                    foreach ($stmt->fetchAll() as $document) {
+                        $documentStatusesByApplication[(int)$document['application_id']][] = $document['submission_status'];
+                    }
+                    foreach ($selectedAccounts as $account) {
+                        $statuses = $documentStatusesByApplication[(int)$account['application_id']] ?? [];
+                        if (!$statuses || count(array_filter(
+                            $statuses,
+                            static fn(string $status): bool => $status !== 'Submitted'
+                        )) > 0) {
+                            $allAccountsEligible = false;
+                            break;
+                        }
                     }
                 }
                 if (!$allAccountsEligible) {
