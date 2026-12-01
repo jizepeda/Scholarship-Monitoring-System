@@ -185,7 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if (!$application || !$applicationDocumentIds || !$allDocumentsIncluded) {
                     db()->rollBack();
-                    workspace_notice('Application or physical requirements were not found. Reload and try again.', 'error');
+                    workspace_notice('Application or required documents were not found. Reload and try again.', 'error');
                 } elseif ($application['password_hash'] !== null && count(array_filter(
                     $documentUpdates,
                     static fn(array $update): bool => $update['status'] === 'Missing'
@@ -316,9 +316,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$applicant) {
                 workspace_notice('Application not found.', 'error');
             } elseif (!$missingNames) {
-                workspace_notice('All physical requirements are already verified.', 'error');
+                workspace_notice('All required documents are already verified.', 'error');
             } else {
-                $message = "Please submit these physical requirements for {$applicant['program_name']}: " . implode('; ', $missingNames);
+                $message = "Please upload these required documents for {$applicant['program_name']}: " . implode('; ', $missingNames);
                 $stmt = db()->prepare(
                     "INSERT INTO announcement
                      (coordinator_id, title, target_audience, content, recipient_student_id)
@@ -387,7 +387,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     static fn(string $status): bool => $status !== 'Submitted'
                 )) > 0) {
                     db()->rollBack();
-                    workspace_notice('Verify every physical requirement before managing this account.', 'error');
+                    workspace_notice('Verify every required document before managing this account.', 'error');
                     $finishPost($destination);
                 }
 
@@ -707,7 +707,7 @@ $applications = db()->query(
      ORDER BY a.application_id DESC"
 )->fetchAll();
 $documents = db()->query(
-    'SELECT app_doc_id, application_id, requirement_name, submission_status, remark
+    'SELECT app_doc_id, application_id, requirement_name, document_path, submission_status, remark
      FROM application_document ORDER BY app_doc_id'
 )->fetchAll();
 $documentsByApplication = [];
@@ -975,7 +975,7 @@ $audiences = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=27">
+    <link rel="stylesheet" href="../assets/style.css?v=28">
 </head>
 <body class="workspace-page coordinator-workspace">
 <div class="workspace-shell">
@@ -1049,7 +1049,7 @@ $audiences = [
                 </section>
 
             <?php elseif ($view === 'programs'): ?>
-                <div class="workspace-page-heading"><div><h1>Scholarship Programs Management</h1><p>Open or close programs, set application dates, and edit physical requirements and important rules.</p></div></div>
+                <div class="workspace-page-heading"><div><h1>Scholarship Programs Management</h1><p>Open or close programs, set application dates, and edit required documents and important rules.</p></div></div>
                 <?php if (!$programs): ?><section class="workspace-panel"><p class="workspace-empty">No scholarship programs are configured.</p></section><?php else: ?>
                     <section class="workspace-program-grid">
                         <?php foreach ($programs as $program): ?>
@@ -1084,7 +1084,7 @@ $audiences = [
                                     <div class="workspace-modal-header">
                                         <div>
                                             <h2 id="program-dialog-title-<?= $programId ?>">Edit <?= e($program['code']) ?> Program Details, Requirements &amp; Rules</h2>
-                                            <p>Update eligibility information, physical requirements, and important reminders.</p>
+                                            <p>Update eligibility information, required documents, and important reminders.</p>
                                         </div>
                                         <button class="workspace-modal-close" type="button" data-close-dialog aria-label="Close program editor">×</button>
                                     </div>
@@ -1198,10 +1198,10 @@ $audiences = [
                                 <div class="workspace-checklist-status-summary">
                                     <strong>Application Status:</strong>
                                     <span class="workspace-pill <?= $checklistStatus === 'Approved' ? 'good' : ($checklistStatus === 'Rejected' ? 'bad' : '') ?>" data-checklist-status data-persisted-status="<?= e($checklistStatus) ?>"><?= e($checklistStatus) ?></span>
-                                    <small data-checklist-status-message><?= $checklistStatus === 'Rejected' ? 'This application was rejected by the coordinator.' : ($checklistStatus === 'Approved' ? 'All physical requirements are verified.' : 'Status changes to Approved automatically after every requirement is passed.') ?></small>
+                                    <small data-checklist-status-message><?= $checklistStatus === 'Rejected' ? 'This application was rejected by the coordinator.' : ($checklistStatus === 'Approved' ? 'All required documents are verified.' : 'Status changes to Approved automatically after every document is verified.') ?></small>
                                 </div>
                                 <?php if (!$applicationDocs): ?>
-                                    <p class="workspace-empty">No physical requirements are configured for this scholarship.</p>
+                                    <p class="workspace-empty">No required documents are configured for this scholarship.</p>
                                 <?php else: ?>
                                     <?php $checklistFormId = 'checklist-form-' . (int)$application['application_id']; ?>
                                     <form method="post" class="workspace-doc-list" id="<?= e($checklistFormId) ?>">
@@ -1213,12 +1213,17 @@ $audiences = [
                                                     <strong><?= e($document['requirement_name']) ?></strong>
                                                     <div class="workspace-doc-actions">
                                                         <select class="workspace-doc-status-select" name="documents[<?= (int)$document['app_doc_id'] ?>][submission_status]" aria-label="Status for <?= e($document['requirement_name']) ?>">
-                                                            <option value="Submitted" <?= !$documentIsMissing ? 'selected' : '' ?>>Submitted</option>
-                                                            <option value="Missing" <?= $documentIsMissing ? 'selected' : '' ?>>Missing</option>
+                                                            <option value="Submitted" <?= !$documentIsMissing ? 'selected' : '' ?>>Verified</option>
+                                                            <option value="Missing" <?= $documentIsMissing ? 'selected' : '' ?>>Needs correction / missing</option>
                                                         </select>
                                                     </div>
                                                 </div>
-                                                <label class="workspace-doc-remark" <?= $documentIsMissing ? '' : 'hidden' ?>>Incomplete / wrong hardcopy reason
+                                                <?php if (!empty($document['document_path'])): ?>
+                                                    <a class="workspace-doc-download" href="document.php?id=<?= (int)$document['app_doc_id'] ?>">Download uploaded file</a>
+                                                <?php else: ?>
+                                                    <small class="workspace-doc-upload-missing">No file uploaded.</small>
+                                                <?php endif; ?>
+                                                <label class="workspace-doc-remark" <?= $documentIsMissing ? '' : 'hidden' ?>>Reason document is incomplete or incorrect
                                                     <input name="documents[<?= (int)$document['app_doc_id'] ?>][remark]" maxlength="255" value="<?= e($document['remark'] ?? '') ?>" placeholder="Enter reason">
                                                 </label>
                                             </div>
@@ -1226,7 +1231,7 @@ $audiences = [
                                     </form>
                                 <?php endif; ?>
                                 <div class="workspace-review-footer">
-                                    <p>GWA / academic eligibility: <?= $application['gwa'] === null ? 'Verify from physical documents' : e(number_format((float)$application['gwa'], 2)) ?><?= $application['min_gwa'] !== null ? ' · minimum ' . e(number_format((float)$application['min_gwa'], 2)) : '' ?></p>
+                                    <p>GWA / academic eligibility: <?= $application['gwa'] === null ? 'Verify from uploaded documents' : e(number_format((float)$application['gwa'], 2)) ?><?= $application['min_gwa'] !== null ? ' · minimum ' . e(number_format((float)$application['min_gwa'], 2)) : '' ?></p>
                                     <div class="workspace-checklist-footer-actions">
                                         <?php if ($missingCount > 0): ?>
                                             <form method="post" data-checklist-notify>
@@ -1253,7 +1258,7 @@ $audiences = [
                 </section>
 
             <?php elseif ($view === 'grantees'): ?>
-                <div class="workspace-page-heading"><div><h1>Grantee Portal Accounts</h1><p>Only approved applicants with every physical requirement verified appear here.</p></div></div>
+                <div class="workspace-page-heading"><div><h1>Grantee Portal Accounts</h1><p>Only approved applicants with every required document verified appear here.</p></div></div>
                 <section class="workspace-panel workspace-grantee-panel">
                     <div class="workspace-grantee-toolbar">
                         <nav class="workspace-program-filters" aria-label="Filter grantees by scholarship program">
@@ -1270,7 +1275,7 @@ $audiences = [
                         </form>
                     </div>
                     <?php if (!$eligibleGrantees): ?>
-                        <p class="workspace-empty">No approved grantees with complete physical requirements yet.</p>
+                        <p class="workspace-empty">No approved grantees with complete required documents yet.</p>
                     <?php elseif (!$visibleGranteeAccounts): ?>
                         <p class="workspace-empty">No grantees match this program or search.</p>
                     <?php else: ?>
@@ -1552,11 +1557,11 @@ $audiences = [
                     ? 'This application was rejected by the coordinator.'
                     : (status === 'Approved'
                         ? (documentsEdited
-                            ? 'All requirements are marked as submitted. Click Done to save and approve this application.'
-                            : 'All physical requirements are verified.')
+                            ? 'All required documents are marked as verified. Click Done to save and approve this application.'
+                            : 'All required documents are verified.')
                         : (documentsEdited
-                            ? 'Some requirements are still missing. Click Done to save and keep this application pending.'
-                            : 'Status changes to Approved automatically after every requirement is passed.'));
+                            ? 'Some documents still need attention. Click Done to save and keep this application pending.'
+                            : 'Status changes to Approved automatically after every document is verified.'));
             }
         };
 

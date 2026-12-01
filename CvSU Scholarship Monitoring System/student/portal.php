@@ -68,6 +68,8 @@ $stmt = db()->prepare(
             yl.year_level, dp.code AS degree_code, dp.program_name AS degree_name,
             (SELECT COUNT(*) FROM application_document d WHERE d.application_id=a.application_id) AS document_total,
             (SELECT COUNT(*) FROM application_document d
+             WHERE d.application_id=a.application_id AND d.document_path IS NOT NULL AND d.document_path!='') AS document_uploaded,
+            (SELECT COUNT(*) FROM application_document d
              WHERE d.application_id=a.application_id AND d.submission_status='Submitted') AS document_submitted
      FROM application a
      JOIN enrollment e ON e.enrollment_id=a.enrollment_id
@@ -158,8 +160,8 @@ $latestApplication = $applications[0] ?? null;
 $activeTerm = db()->query('SELECT school_year, semester FROM academic_term WHERE is_active=1 LIMIT 1')->fetch();
 $activeTermId = db()->query('SELECT term_id FROM academic_term WHERE is_active=1 LIMIT 1')->fetchColumn();
 $stmt = db()->prepare(
-    'SELECT e.degree_program_id, e.year_level_id, dp.code AS degree_code, dp.program_name AS degree_name,
-            yl.year_level
+    'SELECT e.degree_program_id, e.year_level_id, e.gwa, e.units_enrolled, e.cor_submitted,
+            dp.code AS degree_code, dp.program_name AS degree_name, yl.year_level
      FROM enrollment e
      JOIN degree_program dp ON dp.degree_program_id=e.degree_program_id
      JOIN year_level yl ON yl.year_level_id=e.year_level_id
@@ -167,6 +169,8 @@ $stmt = db()->prepare(
 );
 $stmt->execute([$studentId, $activeTermId ?: 0]);
 $currentEnrollment = $stmt->fetch() ?: null;
+$degreePrograms = db()->query('SELECT degree_program_id, code, program_name FROM degree_program ORDER BY code')->fetchAll();
+$yearLevels = db()->query('SELECT year_level_id, year_level FROM year_level ORDER BY year_level_id')->fetchAll();
 $stmt = db()->prepare(
     "SELECT p.scholarship_program_id, p.code, p.program_name, p.implementing_body,
             p.slots_label, p.min_gwa, p.required_docs_text, p.important_rules_text,
@@ -198,9 +202,9 @@ $navigation = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=16">
+    <link rel="stylesheet" href="../assets/style.css?v=18">
 </head>
-<body class="workspace-page student-workspace">
+<body class="workspace-page student-workspace" data-page="student-portal">
 <div class="workspace-shell">
     <aside class="workspace-sidebar">
         <a class="workspace-brand" href="../index.php">
@@ -270,14 +274,14 @@ $navigation = [
                     <?php else: ?>
                         <article class="workspace-application-row">
                             <span class="workspace-program-code"><?= e($latestApplication['code']) ?></span>
-                            <div><strong><?= e($latestApplication['program_name']) ?></strong><small>Applied <?= e(date('Y-m-d', strtotime($latestApplication['applied_date']))) ?> · <?= (int)$latestApplication['document_submitted'] ?>/<?= (int)$latestApplication['document_total'] ?> physical requirements verified</small></div>
+                            <div><strong><?= e($latestApplication['program_name']) ?></strong><small>Applied <?= e(date('Y-m-d', strtotime($latestApplication['applied_date']))) ?> · <?= (int)$latestApplication['document_uploaded'] ?>/<?= (int)$latestApplication['document_total'] ?> documents uploaded · <?= (int)$latestApplication['document_submitted'] ?> verified</small></div>
                             <span class="workspace-pill <?= $latestApplication['status_name'] === 'Approved' ? 'good' : '' ?>"><?= e($latestApplication['status_name']) ?></span>
                         </article>
                     <?php endif; ?>
                 </section>
 
             <?php elseif ($view === 'programs'): ?>
-                <div class="workspace-page-heading"><div><h1>Scholarship Programs</h1><p>Choose an open program to review its requirements and submit an application.</p></div></div>
+                <div class="workspace-page-heading"><div><h1>Scholarship Programs</h1><p>Review requirements and submit your application online.</p></div></div>
                 <?php if (!$activeTerm): ?><p class="workspace-notice error">There is no active academic term. Please contact OSAS before applying.</p><?php endif; ?>
                 <?php if (!$openPrograms): ?>
                     <section class="workspace-panel"><p class="workspace-empty">There are no scholarship programs currently open for applications.</p></section>
@@ -291,32 +295,125 @@ $navigation = [
                                 </div>
                                 <h2><?= e($program['program_name']) ?></h2>
                                 <p class="workspace-program-provider"><?= e($program['implementing_body'] ?? 'CvSU Bacoor OSAS') ?><?= $program['slots_label'] ? ' · ' . e($program['slots_label']) : '' ?></p>
-                                <?php if ($program['min_gwa'] !== null && $program['min_gwa'] !== ''): ?><p><strong>Minimum GWA:</strong> <?= e((string)$program['min_gwa']) ?></p><?php endif; ?>
-                                <?php if ($program['required_docs_text']): ?><p><strong>Physical requirements:</strong><br><?= nl2br(e($program['required_docs_text'])) ?></p><?php endif; ?>
-                                <?php if ($program['important_rules_text']): ?><p class="workspace-program-rule"><?= nl2br(e($program['important_rules_text'])) ?></p><?php endif; ?>
                                 <div class="workspace-program-card-actions">
+                                    <button class="workspace-button" type="button" data-open-student-program="<?= (int)$program['scholarship_program_id'] ?>">View Requirements</button>
                                     <?php if ($program['already_applied']): ?>
                                         <a class="workspace-button secondary" href="dashboard.php?view=applications">View application</a>
-                                    <?php elseif ($activeTerm): ?>
-                                        <a class="workspace-button" href="apply.php?program_id=<?= (int)$program['scholarship_program_id'] ?>">Apply for this program</a>
-                                    <?php else: ?>
-                                        <button class="workspace-button" type="button" disabled>Applications unavailable</button>
                                     <?php endif; ?>
                                 </div>
                             </article>
+                            <?php
+                            $requiredDocuments = array_values(array_filter(
+                                array_map(
+                                    'trim',
+                                    preg_split('/\R/', (string)$program['required_docs_text'], -1, PREG_SPLIT_NO_EMPTY) ?: []
+                                ),
+                                static fn(string $requirement): bool => $requirement !== ''
+                            ));
+                            $dialogId = 'student-program-dialog-' . (int)$program['scholarship_program_id'];
+                            ?>
+                            <dialog class="workspace-modal workspace-student-application-dialog" id="<?= e($dialogId) ?>" aria-labelledby="<?= e($dialogId) ?>-title">
+                                <div class="workspace-modal-header">
+                                    <div>
+                                        <h2 id="<?= e($dialogId) ?>-title"><?= e($program['program_name']) ?> (<?= e($program['code']) ?>) — Requirements &amp; Rules</h2>
+                                        <p><?= e($program['implementing_body'] ?? 'CvSU Bacoor OSAS') ?><?= $program['slots_label'] ? ' · ' . e($program['slots_label']) : '' ?></p>
+                                    </div>
+                                    <button class="workspace-modal-close" type="button" data-close-student-program aria-label="Close requirements">×</button>
+                                </div>
+                                <div class="workspace-modal-body">
+                                    <?php if ($program['min_gwa'] !== null && $program['min_gwa'] !== ''): ?>
+                                        <p class="workspace-student-program-eligibility"><strong>Minimum GWA:</strong> <?= e((string)$program['min_gwa']) ?></p>
+                                    <?php endif; ?>
+                                    <section class="workspace-student-program-requirements">
+                                        <h3>Documents to upload</h3>
+                                        <?php if ($requiredDocuments): ?>
+                                            <ol>
+                                                <?php foreach ($requiredDocuments as $requirement): ?><li><?= e($requirement) ?></li><?php endforeach; ?>
+                                            </ol>
+                                        <?php else: ?>
+                                            <p>No document uploads are configured for this scholarship.</p>
+                                        <?php endif; ?>
+                                    </section>
+                                    <?php if ($program['important_rules_text']): ?>
+                                        <section class="workspace-student-program-rules">
+                                            <h3>Important Rules &amp; Reminders</h3>
+                                            <p><?= nl2br(e($program['important_rules_text'])) ?></p>
+                                        </section>
+                                    <?php endif; ?>
+                                    <?php if ($program['already_applied']): ?>
+                                        <p class="workspace-callout">You have already applied for this scholarship during the active term.</p>
+                                    <?php elseif (!$activeTerm): ?>
+                                        <p class="workspace-callout">Applications are unavailable because there is no active academic term.</p>
+                                    <?php else: ?>
+                                        <form class="workspace-student-application-form" method="post" action="apply.php" enctype="multipart/form-data">
+                                            <?= $csrfField ?>
+                                            <input type="hidden" name="program_id" value="<?= (int)$program['scholarship_program_id'] ?>">
+                                            <h3>Application Information</h3>
+                                            <div class="workspace-student-application-grid">
+                                                <label>Degree program *
+                                                    <select name="degree_program_id" required>
+                                                        <option value="" disabled <?= !$currentEnrollment ? 'selected' : '' ?>>Select your degree program</option>
+                                                        <?php foreach ($degreePrograms as $degreeProgram): ?>
+                                                            <option value="<?= (int)$degreeProgram['degree_program_id'] ?>" <?= (string)($currentEnrollment['degree_program_id'] ?? '') === (string)$degreeProgram['degree_program_id'] ? 'selected' : '' ?>><?= e($degreeProgram['code'] . ' — ' . $degreeProgram['program_name']) ?></option>
+                                                        <?php endforeach; ?>
+                                                    </select>
+                                                </label>
+                                                <label>Year level *
+                                                    <select name="year_level_id" required>
+                                                        <option value="" disabled <?= !$currentEnrollment ? 'selected' : '' ?>>Select your year level</option>
+                                                        <?php foreach ($yearLevels as $level): ?>
+                                                            <option value="<?= (int)$level['year_level_id'] ?>" <?= (string)($currentEnrollment['year_level_id'] ?? '') === (string)$level['year_level_id'] ? 'selected' : '' ?>><?= e($level['year_level']) ?></option>
+                                                        <?php endforeach; ?>
+                                                    </select>
+                                                </label>
+                                                <label>Current GWA (1.00–5.00) *
+                                                    <input type="number" name="gwa" min="1" max="5" step="0.01" value="<?= e((string)($currentEnrollment['gwa'] ?? '')) ?>" required>
+                                                </label>
+                                                <label>Units enrolled *
+                                                    <input type="number" name="units_enrolled" min="1" value="<?= e((string)($currentEnrollment['units_enrolled'] ?? '')) ?>" required>
+                                                </label>
+                                                <label>Annual family income *
+                                                    <input type="number" name="family_income" min="0" step="0.01" required>
+                                                </label>
+                                            </div>
+                                            <label class="workspace-student-cor-checkbox">
+                                                <input type="checkbox" name="cor_submitted" <?= !empty($currentEnrollment['cor_submitted']) ? 'checked' : '' ?>>
+                                                Certificate of Registration included with my uploads
+                                            </label>
+                                            <?php if ($requiredDocuments): ?>
+                                                <h3>Upload Required Documents</h3>
+                                                <p class="workspace-student-upload-help">Upload one PDF, JPG, or PNG file for each requirement. Maximum 5 MB per file.</p>
+                                                <div class="workspace-student-upload-list">
+                                                    <?php foreach ($requiredDocuments as $index => $requirement): ?>
+                                                        <label class="workspace-student-upload-field">
+                                                            <strong><?= e($requirement) ?> *</strong>
+                                                            <input type="file" name="documents[<?= (int)$index ?>]" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required>
+                                                            <small>PDF, JPG, or PNG · up to 5 MB</small>
+                                                        </label>
+                                                    <?php endforeach; ?>
+                                                </div>
+                                            <?php endif; ?>
+                                            <div class="workspace-modal-actions">
+                                                <button class="workspace-button secondary" type="button" data-close-student-program>Close</button>
+                                                <button class="workspace-button" type="submit">Apply for <?= e($program['code']) ?></button>
+                                            </div>
+                                        </form>
+                                    <?php endif; ?>
+                                </div>
+                            </dialog>
                         <?php endforeach; ?>
                     </section>
                 <?php endif; ?>
 
             <?php elseif ($view === 'applications'): ?>
-                <div class="workspace-page-heading"><div><h1>My Applications</h1><p>Track scholarship applications and physical requirement status.</p>
+                <div class="workspace-page-heading"><div><h1>My Applications</h1><p>Track your application and uploaded document review status.</p></div></div>
                 <section class="workspace-panel">
                     <?php if (!$applications): ?><p class="workspace-empty">No applications found. <a href="dashboard.php?view=programs">Browse programs</a> to get started.</p><?php else: ?>
                         <div class="workspace-application-list">
                             <?php foreach ($applications as $application): ?>
                                 <article class="workspace-application-card">
                                     <span class="workspace-program-code"><?= e($application['code']) ?></span>
-                                    <div class="workspace-application-main"><strong><?= e($application['program_name']) ?></strong><small>Applied <?= e($application['applied_date']) ?> · <?= e($application['degree_code'] . ' · ' . $application['year_level']) ?></small><small>Physical requirements: <?= (int)$application['document_submitted'] ?> / <?= (int)$application['document_total'] ?> verified</small></div>
+                                    <div class="workspace-application-main"><strong><?= e($application['program_name']) ?></strong><small>Applied <?= e($application['applied_date']) ?> · <?= e($application['degree_code'] . ' · ' . $application['year_level']) ?></small><small>Documents uploaded: <?= (int)$application['document_uploaded'] ?> / <?= (int)$application['document_total'] ?> · <?= (int)$application['document_submitted'] ?> verified</small></div>
                                     <span class="workspace-pill <?= $application['status_name'] === 'Approved' ? 'good' : '' ?>"><?= e($application['status_name']) ?></span>
                                 </article>
                             <?php endforeach; ?>
@@ -383,5 +480,29 @@ $navigation = [
         </div>
     </main>
 </div>
+<script>
+    const studentProgramDialogs = document.querySelectorAll('.workspace-student-application-dialog');
+    document.querySelectorAll('[data-open-student-program]').forEach(button => {
+        button.addEventListener('click', () => {
+            const dialog = document.getElementById(`student-program-dialog-${button.dataset.openStudentProgram}`);
+            if (dialog && !dialog.open) dialog.showModal();
+        });
+    });
+    document.querySelectorAll('[data-close-student-program]').forEach(button => {
+        button.addEventListener('click', () => button.closest('dialog')?.close());
+    });
+    studentProgramDialogs.forEach(dialog => {
+        dialog.addEventListener('click', event => {
+            if (event.target === dialog) dialog.close();
+        });
+    });
+    const openProgramId = new URLSearchParams(window.location.search).get('open_program');
+    if (openProgramId) {
+        document.getElementById(`student-program-dialog-${openProgramId}`)?.showModal();
+        const url = new URL(window.location.href);
+        url.searchParams.delete('open_program');
+        window.history.replaceState({}, '', url);
+    }
+</script>
 </body>
 </html>
