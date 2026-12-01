@@ -9,12 +9,13 @@ if (document.body.dataset.page === 'login') {
     const loginLabel = document.getElementById('loginLabel');
     const loginField = document.querySelector('input[name="login"]');
     const loginButton = document.querySelector('.login-button');
+    const accountLink = document.getElementById('accountLink');
     const roleCopy = {
         student: {
-            title: 'Scholar Monitoring Login',
-            subtitle: 'Student accounts are created by the OSAS coordinator after your physical requirements are submitted and approved.',
-            label: 'Registered email address',
-            placeholder: 'Enter your email address',
+            title: 'Student Login',
+            subtitle: 'Sign in to apply for scholarships and track your portal updates.',
+            label: 'Email address, student number, or username',
+            placeholder: 'Enter your email, student number, or username',
             submit: 'Sign in to Scholar Portal'
         },
         coordinator: {
@@ -34,6 +35,7 @@ if (document.body.dataset.page === 'login') {
             loginLabel.textContent = copy.label;
             loginField.placeholder = copy.placeholder;
             loginButton.textContent = copy.submit;
+            accountLink.hidden = input.value === 'coordinator';
         });
     });
 
@@ -68,7 +70,26 @@ if (document.body.dataset.page === 'registration') {
     const previousButton = document.getElementById('previousButton');
     const nextButton = document.getElementById('nextButton');
     const submitButton = document.getElementById('submitButton');
-    let currentStep = 1;
+    const shell = document.querySelector('[data-registration-shell]');
+    const firstName = document.getElementById('registrationFirstName');
+    const studentNo = document.getElementById('registrationStudentNo');
+    const username = document.getElementById('registrationUsername');
+    const passwordInput = document.getElementById('registrationPassword');
+    const confirmPassword = document.getElementById('registrationConfirmPassword');
+    let currentStep = Number(shell.dataset.initialStep) || 1;
+
+    function updateUsername() {
+        const safeFirstName = firstName.value.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+        username.value = `${studentNo.value.trim()}${safeFirstName}`;
+    }
+
+    function validatePasswordMatch() {
+        confirmPassword.setCustomValidity(
+            confirmPassword.value && confirmPassword.value !== passwordInput.value
+                ? 'The passwords do not match.'
+                : ''
+        );
+    }
 
     function showStep(step) {
         currentStep = step;
@@ -99,5 +120,10 @@ if (document.body.dataset.page === 'registration') {
         }
         showStep(Math.min(panels.length, currentStep + 1));
     });
-    showStep(1);
+    firstName.addEventListener('input', updateUsername);
+    studentNo.addEventListener('input', updateUsername);
+    passwordInput.addEventListener('input', validatePasswordMatch);
+    confirmPassword.addEventListener('input', validatePasswordMatch);
+    updateUsername();
+    showStep(Math.min(panels.length, Math.max(1, currentStep)));
 }

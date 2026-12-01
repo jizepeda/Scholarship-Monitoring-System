@@ -3,7 +3,7 @@ require_once __DIR__ . '/../helpers.php';
 require_role('student');
 
 $studentId = (int)user()['id'];
-$views = ['overview', 'applications', 'loa', 'announcements', 'profile'];
+$views = ['overview', 'programs', 'applications', 'loa', 'announcements', 'profile'];
 $view = is_string($_GET['view'] ?? null) && in_array($_GET['view'], $views, true)
     ? $_GET['view']
     : 'overview';
@@ -156,9 +156,33 @@ $notice = take_workspace_notice();
 $csrfField = workspace_csrf_field();
 $latestApplication = $applications[0] ?? null;
 $activeTerm = db()->query('SELECT school_year, semester FROM academic_term WHERE is_active=1 LIMIT 1')->fetch();
+$activeTermId = db()->query('SELECT term_id FROM academic_term WHERE is_active=1 LIMIT 1')->fetchColumn();
+$stmt = db()->prepare(
+    'SELECT e.degree_program_id, e.year_level_id, dp.code AS degree_code, dp.program_name AS degree_name,
+            yl.year_level
+     FROM enrollment e
+     JOIN degree_program dp ON dp.degree_program_id=e.degree_program_id
+     JOIN year_level yl ON yl.year_level_id=e.year_level_id
+     WHERE e.student_id=? AND e.term_id=? LIMIT 1'
+);
+$stmt->execute([$studentId, $activeTermId ?: 0]);
+$currentEnrollment = $stmt->fetch() ?: null;
+$stmt = db()->prepare(
+    "SELECT p.scholarship_program_id, p.code, p.program_name, p.implementing_body,
+            p.slots_label, p.min_gwa, p.important_rules_text,
+            CASE WHEN EXISTS (
+                SELECT 1 FROM application a
+                JOIN enrollment e ON e.enrollment_id=a.enrollment_id
+                WHERE e.student_id=? AND e.term_id=? AND a.scholarship_program_id=p.scholarship_program_id
+            ) THEN 1 ELSE 0 END AS already_applied
+     FROM scholarship_program p WHERE p.is_open=1 ORDER BY p.program_name"
+);
+$stmt->execute([$studentId, $activeTermId ?: 0]);
+$openPrograms = $stmt->fetchAll();
 
 $navigation = [
     'overview' => ['Dashboard', '⌂'],
+    'programs' => ['Scholarship Programs', '☆'],
     'applications' => ['My Applications', '▤'],
     'loa' => ['Leave of Absence', '↗'],
     'announcements' => ['Announcements', '◉'],
@@ -181,13 +205,13 @@ $navigation = [
     <aside class="workspace-sidebar">
         <a class="workspace-brand" href="../index.php">
             <img class="workspace-brand-logo" src="../assets/cvsu-logo.png" alt="CvSU logo">
-            <span><strong>CvSU Bacoor OSAS</strong><small>Approved Scholar</small></span>
+            <span><strong>CvSU Bacoor OSAS</strong><small>Student Portal</small></span>
         </a>
         <section class="workspace-user-card">
             <span class="workspace-avatar"><?= e(strtoupper(substr($student['first_name'], 0, 1) . substr($student['last_name'], 0, 1))) ?></span>
             <strong><?= e($student['first_name'] . ' ' . $student['last_name']) ?></strong>
             <small><?= e($student['student_no']) ?></small>
-            <p><?= e($latestApplication['degree_code'] ?? 'CvSU Bacoor') ?><?= isset($latestApplication['year_level']) ? ' · ' . e($latestApplication['year_level']) : '' ?></p>
+            <p><?= e($currentEnrollment['degree_code'] ?? 'CvSU Bacoor') ?><?= isset($currentEnrollment['year_level']) ? ' · ' . e($currentEnrollment['year_level']) : '' ?></p>
             <?php if ($grantees): ?><span class="workspace-pill good"><?= e($grantees[0]['status_name']) ?> Grantee</span><?php endif; ?>
         </section>
         <nav class="workspace-nav" aria-label="Student navigation">
@@ -242,7 +266,7 @@ $navigation = [
                 <section class="workspace-panel">
                     <div class="workspace-panel-heading"><h2>My Latest Application</h2><a href="dashboard.php?view=applications">My Applications</a></div>
                     <?php if (!$latestApplication): ?>
-                        <p class="workspace-empty">You have not submitted an application yet. <a href="../index.php">Browse scholarship programs</a>.</p>
+                        <p class="workspace-empty">You have not submitted an application yet. <a href="dashboard.php?view=programs">Browse scholarship programs</a>.</p>
                     <?php else: ?>
                         <article class="workspace-application-row">
                             <span class="workspace-program-code"><?= e($latestApplication['code']) ?></span>
@@ -252,10 +276,41 @@ $navigation = [
                     <?php endif; ?>
                 </section>
 
+            <?php elseif ($view === 'programs'): ?>
+                <div class="workspace-page-heading"><div><h1>Scholarship Programs</h1><p>Choose an open program to review its requirements and submit an application.</p></div></div>
+                <?php if (!$activeTerm): ?><p class="workspace-notice error">There is no active academic term. Please contact OSAS before applying.</p><?php endif; ?>
+                <?php if (!$openPrograms): ?>
+                    <section class="workspace-panel"><p class="workspace-empty">There are no scholarship programs currently open for applications.</p></section>
+                <?php else: ?>
+                    <section class="workspace-program-grid student-scholarship-program-grid">
+                        <?php foreach ($openPrograms as $program): ?>
+                            <article class="workspace-panel workspace-program-card">
+                                <div class="workspace-program-heading">
+                                    <span class="workspace-program-code"><?= e($program['code']) ?></span>
+                                    <?php if ($program['already_applied']): ?><span class="workspace-pill">Applied this term</span><?php endif; ?>
+                                </div>
+                                <h2><?= e($program['program_name']) ?></h2>
+                                <p class="workspace-program-provider"><?= e($program['implementing_body'] ?? 'CvSU Bacoor OSAS') ?><?= $program['slots_label'] ? ' · ' . e($program['slots_label']) : '' ?></p>
+                                <?php if ($program['min_gwa'] !== null && $program['min_gwa'] !== ''): ?><p><strong>Minimum GWA:</strong> <?= e((string)$program['min_gwa']) ?></p><?php endif; ?>
+                                <?php if ($program['important_rules_text']): ?><p class="workspace-program-rule"><?= nl2br(e($program['important_rules_text'])) ?></p><?php endif; ?>
+                                <div class="workspace-program-card-actions">
+                                    <?php if ($program['already_applied']): ?>
+                                        <a class="workspace-button secondary" href="dashboard.php?view=applications">View application</a>
+                                    <?php elseif ($activeTerm): ?>
+                                        <a class="workspace-button" href="apply.php?program_id=<?= (int)$program['scholarship_program_id'] ?>">Apply for this program</a>
+                                    <?php else: ?>
+                                        <button class="workspace-button" type="button" disabled>Applications unavailable</button>
+                                    <?php endif; ?>
+                                </div>
+                            </article>
+                        <?php endforeach; ?>
+                    </section>
+                <?php endif; ?>
+
             <?php elseif ($view === 'applications'): ?>
                 <div class="workspace-page-heading"><div><h1>My Applications</h1><p>Track scholarship applications and physical requirement status.</p>
                 <section class="workspace-panel">
-                    <?php if (!$applications): ?><p class="workspace-empty">No applications found. <a href="../index.php">Browse programs</a> to get started.</p><?php else: ?>
+                    <?php if (!$applications): ?><p class="workspace-empty">No applications found. <a href="dashboard.php?view=programs">Browse programs</a> to get started.</p><?php else: ?>
                         <div class="workspace-application-list">
                             <?php foreach ($applications as $application): ?>
                                 <article class="workspace-application-card">
@@ -321,7 +376,7 @@ $navigation = [
                 <div class="workspace-page-heading"><div><h1>My Profile</h1><p>Your registered student information.</p></div></div>
                 <section class="workspace-panel workspace-profile">
                     <div class="workspace-profile-heading"><span class="workspace-avatar large"><?= e(strtoupper(substr($student['first_name'], 0, 1) . substr($student['last_name'], 0, 1))) ?></span><div><h2><?= e($student['first_name'] . ' ' . $student['last_name']) ?></h2><p><?= e($student['gmail']) ?></p></div></div>
-                    <dl><div><dt>Student number</dt><dd><?= e($student['student_no']) ?></dd></div><div><dt>Course</dt><dd><?= e($latestApplication['degree_name'] ?? 'Not recorded') ?></dd></div><div><dt>Sex</dt><dd><?= e($student['sex']) ?></dd></div><div><dt>Birth date</dt><dd><?= e($student['birth_date'] ?? 'Not recorded') ?></dd></div><div><dt>Contact number</dt><dd><?= e($student['contact_no']) ?></dd></div><div><dt>Address</dt><dd><?= e($student['address']) ?></dd></div></dl>
+                    <dl><div><dt>Student number</dt><dd><?= e($student['student_no']) ?></dd></div><div><dt>Username</dt><dd><?= e($student['username'] ?? 'Not set') ?></dd></div><div><dt>Course</dt><dd><?= e($currentEnrollment['degree_name'] ?? $latestApplication['degree_name'] ?? 'Not recorded') ?></dd></div><div><dt>Year level</dt><dd><?= e($currentEnrollment['year_level'] ?? $latestApplication['year_level'] ?? 'Not recorded') ?></dd></div><div><dt>Sex</dt><dd><?= e($student['sex']) ?></dd></div><div><dt>Birth date</dt><dd><?= e($student['birth_date'] ?? 'Not recorded') ?></dd></div><div><dt>Contact number</dt><dd><?= e($student['contact_no']) ?></dd></div><div><dt>Address</dt><dd><?= e($student['address']) ?></dd></div></dl>
                 </section>
             <?php endif; ?>
         </div>
