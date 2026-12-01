@@ -159,7 +159,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         if (!$applicationId || !$validUpdates || !$documentUpdates) {
-            workspace_notice('Enter valid physical checklist updates.', 'error');
+            workspace_notice('Enter valid document review updates.', 'error');
         } else {
             db()->beginTransaction();
             try {
@@ -908,7 +908,7 @@ $visibleAnnouncements = array_values(array_filter($announcementRecords, static f
     return stripos($searchable, $announcementSearch) !== false;
 }));
 $applicationCount = count($applications);
-$pendingPhysicalCount = count(array_filter($applications, static fn(array $application): bool =>
+$pendingDocumentReviewCount = count(array_filter($applications, static fn(array $application): bool =>
     $application['status_name'] === 'Pending' || (int)$application['document_submitted'] < (int)$application['document_total']
 ));
 $activeGranteeCount = count(array_filter($grantees, static fn(array $grantee): bool => $grantee['status_name'] === 'Active'));
@@ -1023,7 +1023,7 @@ $audiences = [
                 <div class="workspace-page-heading"><div><h1>Coordinator Overview</h1><p>Office of Student Affairs and Services (OSAS) — CvSU Bacoor City Campus</p></div></div>
                 <section class="workspace-stat-grid coordinator-stats">
                     <article class="workspace-stat-card"><small>Total Sign-Ups</small><strong><?= $applicationCount ?></strong></article>
-                    <article class="workspace-stat-card"><small>Pending Physical Check</small><strong class="accent-orange"><?= $pendingPhysicalCount ?></strong></article>
+                    <article class="workspace-stat-card"><small>Pending Document Review</small><strong class="accent-orange"><?= $pendingDocumentReviewCount ?></strong></article>
                     <article class="workspace-stat-card"><small>Active Grantees</small><strong class="accent-green"><?= $activeGranteeCount ?></strong></article>
                     <article class="workspace-stat-card"><small>LOA Requests</small><strong class="accent-blue"><?= $pendingLeaveCount ?></strong></article>
                 </section>
@@ -1193,7 +1193,7 @@ $audiences = [
                         <dialog class="workspace-modal workspace-checklist-dialog" id="checklist-dialog-<?= (int)$application['application_id'] ?>" aria-labelledby="checklist-title-<?= (int)$application['application_id'] ?>">
                             <div class="workspace-modal-header">
                                 <div>
-                                    <h2 id="checklist-title-<?= (int)$application['application_id'] ?>">Verify Physical Requirements — <?= e($application['first_name'] . ' ' . $application['last_name']) ?> (<?= e($application['program_code']) ?>)</h2>
+                                    <h2 id="checklist-title-<?= (int)$application['application_id'] ?>">Review Uploaded Documents — <?= e($application['first_name'] . ' ' . $application['last_name']) ?> (<?= e($application['program_code']) ?>)</h2>
                                     <p class="workspace-checklist-applicant-meta"><span>Course: <?= e($application['degree_name']) ?> (<?= e($application['degree_code']) ?>)</span><span>Year: <?= e($application['year_level']) ?></span></p>
                                 </div>
                                 <button class="workspace-modal-close" type="button" data-close-dialog aria-label="Close checklist">×</button>
@@ -1296,7 +1296,7 @@ $audiences = [
                                             <td><strong><?= e($grantee['degree_code']) ?></strong><small><?= e($grantee['degree_name']) ?></small></td>
                                             <td><?= e($grantee['year_level']) ?></td>
                                             <td><span class="workspace-program-code"><?= e($grantee['code']) ?></span></td>
-                                            <td><span class="workspace-pill good"><?= (int)$grantee['document_submitted'] ?> / <?= (int)$grantee['document_total'] ?> Passed</span></td>
+                                            <td><span class="workspace-pill good"><?= (int)$grantee['document_submitted'] ?> / <?= (int)$grantee['document_total'] ?> Verified</span></td>
                                             <td><span class="workspace-pill <?= $grantee['password_hash'] ? 'good' : '' ?>"><?= $grantee['password_hash'] ? 'Active Account' : 'Not Registered' ?></span><small><?= e($grantee['status_name']) ?></small></td>
                                             <td>
                                                 <div class="workspace-grantee-actions">
@@ -1575,13 +1575,24 @@ $audiences = [
         selects.forEach(select => {
             const documentRow = select.closest('.workspace-doc-row');
             const remarkField = documentRow?.querySelector('.workspace-doc-remark');
+            const remarkInput = remarkField?.querySelector('input');
+            const hasUpload = Boolean(documentRow?.querySelector('.workspace-doc-download'));
+            let statusChanged = false;
             const updateDocumentRow = () => {
-                if (remarkField) remarkField.hidden = select.value !== 'Missing';
+                if (remarkField) {
+                    remarkField.hidden = select.value !== 'Missing' || (!statusChanged && !remarkInput?.value);
+                }
+                if (remarkInput) {
+                    remarkInput.required = select.value === 'Missing' && statusChanged && hasUpload;
+                }
                 documentRow?.classList.toggle('is-missing', select.value === 'Missing');
                 documentRow?.classList.toggle('is-submitted', select.value === 'Submitted');
                 updateChecklistStatus();
             };
-            select.addEventListener('change', updateDocumentRow);
+            select.addEventListener('change', () => {
+                statusChanged = true;
+                updateDocumentRow();
+            });
             updateDocumentRow();
         });
     });

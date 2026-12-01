@@ -83,6 +83,20 @@ $stmt->execute([$studentId]);
 $applications = $stmt->fetchAll();
 
 $stmt = db()->prepare(
+    'SELECT d.app_doc_id, d.application_id, d.requirement_name, d.document_path,
+            d.submission_status, d.remark
+     FROM application_document d
+     JOIN application a ON a.application_id=d.application_id
+     JOIN enrollment e ON e.enrollment_id=a.enrollment_id
+     WHERE e.student_id=? ORDER BY a.application_id DESC, d.app_doc_id'
+);
+$stmt->execute([$studentId]);
+$applicationDocuments = [];
+foreach ($stmt->fetchAll() as $document) {
+    $applicationDocuments[(int)$document['application_id']][] = $document;
+}
+
+$stmt = db()->prepare(
     "SELECT g.grantee_id, gs.status_name, p.code, p.program_name, a.application_id
      FROM grantee g
      JOIN grantee_status gs ON gs.grantee_status_id=g.grantee_status_id
@@ -411,11 +425,61 @@ $navigation = [
                     <?php if (!$applications): ?><p class="workspace-empty">No applications found. <a href="dashboard.php?view=programs">Browse programs</a> to get started.</p><?php else: ?>
                         <div class="workspace-application-list">
                             <?php foreach ($applications as $application): ?>
+                                <?php $applicationDocs = $applicationDocuments[(int)$application['application_id']] ?? []; ?>
+                                <?php $documentsDialogId = 'student-documents-dialog-' . (int)$application['application_id']; ?>
                                 <article class="workspace-application-card">
                                     <span class="workspace-program-code"><?= e($application['code']) ?></span>
                                     <div class="workspace-application-main"><strong><?= e($application['program_name']) ?></strong><small>Applied <?= e($application['applied_date']) ?> · <?= e($application['degree_code'] . ' · ' . $application['year_level']) ?></small><small>Documents uploaded: <?= (int)$application['document_uploaded'] ?> / <?= (int)$application['document_total'] ?> · <?= (int)$application['document_submitted'] ?> verified</small></div>
                                     <span class="workspace-pill <?= $application['status_name'] === 'Approved' ? 'good' : '' ?>"><?= e($application['status_name']) ?></span>
+                                    <?php if ($applicationDocs): ?><button class="workspace-button secondary small" type="button" data-open-student-documents="<?= (int)$application['application_id'] ?>">Manage documents</button><?php endif; ?>
                                 </article>
+                                <?php if ($applicationDocs): ?>
+                                    <dialog class="workspace-modal workspace-student-documents-dialog" id="<?= e($documentsDialogId) ?>" aria-labelledby="<?= e($documentsDialogId) ?>-title">
+                                        <div class="workspace-modal-header">
+                                            <h2 id="<?= e($documentsDialogId) ?>-title"><?= e($application['program_name']) ?> — Uploaded Documents</h2>
+                                            <button class="workspace-modal-close" type="button" data-close-student-documents aria-label="Close documents">×</button>
+                                        </div>
+                                        <div class="workspace-modal-body">
+                                            <?php foreach ($applicationDocs as $document): ?>
+                                                <?php
+                                                $documentVerified = $document['submission_status'] === 'Submitted';
+                                                $documentNeedsCorrection = !$documentVerified
+                                                    && (empty($document['document_path']) || !empty($document['remark']));
+                                                ?>
+                                                <section class="workspace-student-document-row">
+                                                    <strong><?= e($document['requirement_name']) ?></strong>
+                                                    <?php if ($documentVerified): ?>
+                                                        <span class="workspace-pill good">Verified by OSAS</span>
+                                                    <?php elseif (!empty($document['document_path']) && empty($document['remark'])): ?>
+                                                        <span class="workspace-student-document-pending">Uploaded — waiting for OSAS review</span>
+                                                    <?php else: ?>
+                                                        <span class="workspace-student-document-pending">Document needs to be uploaded or corrected</span>
+                                                    <?php endif; ?>
+                                                    <?php if (!empty($document['remark'])): ?>
+                                                        <p class="workspace-student-document-remark"><strong>OSAS note:</strong> <?= e($document['remark']) ?></p>
+                                                    <?php endif; ?>
+                                                    <?php if (
+                                                        $application['status_name'] === 'Pending'
+                                                        && $documentNeedsCorrection
+                                                    ): ?>
+                                                        <form class="workspace-student-reupload-form" method="post" action="replace_document.php" enctype="multipart/form-data">
+                                                            <?= $csrfField ?>
+                                                            <input type="hidden" name="document_id" value="<?= (int)$document['app_doc_id'] ?>">
+                                                            <label>Upload corrected document
+                                                                <input type="file" name="document" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required>
+                                                            </label>
+                                                            <small>PDF, JPG, or PNG · up to 5 MB</small>
+                                                            <button class="workspace-button small" type="submit">Upload replacement</button>
+                                                        </form>
+                                                    <?php endif; ?>
+                                                </section>
+                                            <?php endforeach; ?>
+                                            <div class="workspace-modal-actions">
+                                                <button class="workspace-button secondary" type="button" data-close-student-documents>Close</button>
+                                            </div>
+                                        </div>
+                                    </dialog>
+                                <?php endif; ?>
                             <?php endforeach; ?>
                         </div>
                     <?php endif; ?>
@@ -492,6 +556,19 @@ $navigation = [
         button.addEventListener('click', () => button.closest('dialog')?.close());
     });
     studentProgramDialogs.forEach(dialog => {
+        dialog.addEventListener('click', event => {
+            if (event.target === dialog) dialog.close();
+        });
+    });
+    document.querySelectorAll('[data-open-student-documents]').forEach(button => {
+        button.addEventListener('click', () => {
+            document.getElementById(`student-documents-dialog-${button.dataset.openStudentDocuments}`)?.showModal();
+        });
+    });
+    document.querySelectorAll('[data-close-student-documents]').forEach(button => {
+        button.addEventListener('click', () => button.closest('dialog')?.close());
+    });
+    document.querySelectorAll('.workspace-student-documents-dialog').forEach(dialog => {
         dialog.addEventListener('click', event => {
             if (event.target === dialog) dialog.close();
         });
