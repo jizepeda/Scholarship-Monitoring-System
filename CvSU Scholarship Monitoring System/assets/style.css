@@ -1712,11 +1712,14 @@ nav.portal-header-nav {
 
 .workspace-nav {
     display: grid;
+    width: 100%;
     gap: 4px;
 }
 
 .workspace-nav a {
     display: flex;
+    width: 100%;
+    box-sizing: border-box;
     min-height: 40px;
     align-items: center;
     gap: 10px;
