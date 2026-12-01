@@ -422,14 +422,17 @@ $navigation = [
                                                 <section class="workspace-student-document-row">
                                                     <strong><?= e($document['requirement_name']) ?></strong>
                                                     <?php if ($documentVerified): ?>
-                                                        <span class="workspace-pill good">Verified by OSAS</span>
+                                                        <span class="workspace-pill good">Verified by coordinator</span>
                                                     <?php elseif (!empty($document['document_path']) && empty($document['remark'])): ?>
                                                         <span class="workspace-student-document-pending">Uploaded — waiting for OSAS review</span>
                                                     <?php else: ?>
                                                         <span class="workspace-student-document-pending">Document needs to be uploaded or corrected</span>
                                                     <?php endif; ?>
                                                     <?php if (!$documentVerified && !empty($document['remark'])): ?>
-                                                        <p class="workspace-student-document-remark"><strong>OSAS note:</strong> <?= e($document['remark']) ?></p>
+                                                        <p class="workspace-student-document-remark"><strong>Coordinator note:</strong> <?= e($document['remark']) ?></p>
+                                                    <?php endif; ?>
+                                                    <?php if (!empty($document['document_path'])): ?>
+                                                        <a class="workspace-button secondary small" href="document.php?id=<?= (int)$document['app_doc_id'] ?>" target="_blank" rel="noopener noreferrer">View uploaded file</a>
                                                     <?php endif; ?>
                                                     <?php if ($application['status_name'] === 'Pending' && !$documentVerified): ?>
                                                         <form class="workspace-student-reupload-form" method="post" action="replace_document.php" enctype="multipart/form-data">

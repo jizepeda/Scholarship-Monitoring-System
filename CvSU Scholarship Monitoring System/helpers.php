@@ -35,6 +35,34 @@ function require_role(string $role): void {
         redirect(rtrim((string)$base, '/') . '/login.php');
     }
 }
+function serve_application_document_file(int $documentId, string $storedName): never {
+    if (preg_match('/\A[a-f0-9]{32}\.(?:pdf|jpe?g|png)\z/', $storedName) !== 1) {
+        http_response_code(404);
+        exit('Document not found.');
+    }
+
+    $filePath = APPLICATION_UPLOAD_DIR . DIRECTORY_SEPARATOR . $storedName;
+    if (!is_file($filePath) || !is_readable($filePath)) {
+        http_response_code(404);
+        exit('Document not found.');
+    }
+
+    $extension = strtolower(pathinfo($storedName, PATHINFO_EXTENSION));
+    $contentTypes = [
+        'pdf' => 'application/pdf',
+        'jpg' => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+        'png' => 'image/png',
+    ];
+    header('Content-Type: ' . $contentTypes[$extension]);
+    header('Content-Disposition: inline; filename="application-document-' . $documentId . '.' . $extension . '"');
+    header('Content-Length: ' . filesize($filePath));
+    header('Cache-Control: private, no-store, max-age=0');
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    readfile($filePath);
+    exit;
+}
 function status_id(string $name): int {
     $stmt = db()->prepare('SELECT application_status_id FROM application_status WHERE status_name = ?');
     $stmt->execute([$name]);
