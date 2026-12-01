@@ -4,6 +4,10 @@ require_once __DIR__ . '/helpers.php';
 $error = '';
 $selectedRole = $_POST['role'] ?? 'student';
 $login = trim($_POST['login'] ?? '');
+$passwordResetNotice = !empty($_SESSION['password_reset_complete'])
+    ? 'Your password was reset. Sign in with your new password.'
+    : '';
+unset($_SESSION['password_reset_complete']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $role = $selectedRole;
@@ -57,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/style.css?v=16">
+    <link rel="stylesheet" href="assets/style.css?v=17">
 </head>
 <body class="login-page" data-page="login">
 <header class="portal-header">
@@ -85,6 +89,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php if ($error): ?>
                 <p class="form-message error" role="alert"><?= e($error) ?></p>
             <?php endif; ?>
+            <?php if ($passwordResetNotice): ?>
+                <p class="form-message success" role="status"><?= e($passwordResetNotice) ?></p>
+            <?php endif; ?>
 
             <form method="post">
                 <fieldset class="role-selector">
@@ -111,6 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </label>
                 <button type="submit" class="login-button"><?= $selectedRole === 'coordinator' ? 'Sign In' : 'Sign in to Scholar Portal' ?></button>
             </form>
+            <p class="forgot-link" id="forgotPasswordLink" <?= $selectedRole === 'coordinator' ? 'hidden' : '' ?>><a href="forgot_password.php">Forgot password?</a></p>
             <p class="account-link" id="accountLink" <?= $selectedRole === 'coordinator' ? 'hidden' : '' ?>>Don't have an account? <a href="register.php">Apply now!</a></p>
         </div>
     </section>
@@ -124,6 +132,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     </section>
 </main>
-<script src="assets/app.js?v=7" defer></script>
+<script src="assets/app.js?v=8" defer></script>
 </body>
 </html>

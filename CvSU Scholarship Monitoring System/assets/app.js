@@ -10,6 +10,7 @@ if (document.body.dataset.page === 'login') {
     const loginField = document.querySelector('input[name="login"]');
     const loginButton = document.querySelector('.login-button');
     const accountLink = document.getElementById('accountLink');
+    const forgotPasswordLink = document.getElementById('forgotPasswordLink');
     const roleCopy = {
         student: {
             title: 'Student Login',
@@ -36,6 +37,7 @@ if (document.body.dataset.page === 'login') {
             loginField.placeholder = copy.placeholder;
             loginButton.textContent = copy.submit;
             accountLink.hidden = input.value === 'coordinator';
+            forgotPasswordLink.hidden = input.value === 'coordinator';
         });
     });
 
