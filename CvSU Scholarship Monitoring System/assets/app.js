@@ -14,8 +14,8 @@ if (document.body.dataset.page === 'login') {
         student: {
             title: 'Student Login',
             subtitle: 'Sign in to apply for scholarships and track your portal updates.',
-            label: 'Email address, student number, or username',
-            placeholder: 'Enter your email, student number, or username',
+            label: 'Username',
+            placeholder: 'Enter your username',
             submit: 'Sign in to Scholar Portal'
         },
         coordinator: {

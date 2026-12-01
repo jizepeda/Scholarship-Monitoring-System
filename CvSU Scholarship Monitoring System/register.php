@@ -204,14 +204,23 @@ $activeTermLabel = $activeTerm
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/style.css?v=15">
+    <link rel="stylesheet" href="assets/style.css?v=16">
 </head>
 <body class="registration-page student-registration-page" data-page="registration">
 <header class="registration-topbar">
-    <a class="registration-brand" href="index.php">
-        <img src="assets/cvsu-logo.png" alt="CvSU logo">
-        <span><strong>Cavite State University - Bacoor City Campus</strong><small>Scholarship Portal</small></span>
-    </a>
+    <div class="registration-topbar-inner">
+        <a class="registration-brand" href="index.php">
+            <img src="assets/cvsu-logo.png" alt="CvSU logo">
+            <span>
+                <strong>CAVITE STATE UNIVERSITY - BACOOR CITY CAMPUS</strong>
+                <small>Office of Student Affairs and Services (OSAS) · Scholarship &amp; Monitoring System</small>
+            </span>
+        </a>
+        <nav class="registration-header-nav" aria-label="Main navigation">
+            <a class="registration-back-link" href="index.php">← Back to Scholarship Programs</a>
+            <a class="registration-login-link" href="login.php">Login</a>
+        </nav>
+    </div>
 </header>
 <main class="student-registration-main">
     <section class="student-registration-shell" data-registration-shell data-initial-step="<?= (int)$initialStep ?>">
@@ -338,6 +347,6 @@ $activeTermLabel = $activeTerm
         <p class="registration-login-link">Already have an account? <a href="login.php">Log in</a></p>
     </section>
 </main>
-<script src="assets/app.js?v=5" defer></script>
+<script src="assets/app.js?v=6" defer></script>
 </body>
 </html>

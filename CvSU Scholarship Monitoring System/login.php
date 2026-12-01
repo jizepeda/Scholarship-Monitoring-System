@@ -23,11 +23,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Invalid coordinator username or password.';
     } elseif ($role === 'student') {
         $stmt = db()->prepare(
-            'SELECT student_id, student_no, username, first_name, password_hash, account_status
+            'SELECT student_id, first_name, password_hash, account_status
              FROM student
-             WHERE gmail = ? OR student_no = ? OR username = ?'
+             WHERE username = ?'
         );
-        $stmt->execute([$login, $login, $login]);
+        $stmt->execute([$login]);
         $account = $stmt->fetch();
 
         if (
@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $error = $account && $account['account_status'] === 'pending'
             ? 'Your account is waiting for coordinator approval.'
-            : 'Invalid student credentials or account not approved.';
+            : 'Invalid student username or password, or account not approved.';
     } else {
         $error = 'Please select Student or Coordinator.';
     }
@@ -57,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/style.css?v=15">
+    <link rel="stylesheet" href="assets/style.css?v=16">
 </head>
 <body class="login-page" data-page="login">
 <header class="portal-header">
@@ -100,8 +100,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </fieldset>
 
                 <label>
-                    <span id="loginLabel"><?= $selectedRole === 'coordinator' ? 'Username' : 'Email address, student number, or username' ?></span>
-                    <input type="text" name="login" value="<?= e($login) ?>" placeholder="<?= $selectedRole === 'coordinator' ? 'Enter your username' : 'Enter your email, student number, or username' ?>" autocomplete="username" required>
+                    <span id="loginLabel">Username</span>
+                    <input type="text" name="login" value="<?= e($login) ?>" placeholder="Enter your username" autocomplete="username" required>
                 </label>
                 <label>Password
                     <span class="password-wrap">
@@ -124,6 +124,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     </section>
 </main>
-<script src="assets/app.js?v=5" defer></script>
+<script src="assets/app.js?v=6" defer></script>
 </body>
 </html>
