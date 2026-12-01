@@ -290,6 +290,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw $exception;
             }
         }
+    } elseif ($action === 'create_account') {
+        workspace_notice('Students create their own portal accounts during registration.', 'error');
     } elseif ($action === 'notify_applicant') {
         $applicationId = filter_var($_POST['application_id'] ?? null, FILTER_VALIDATE_INT);
         if (!$applicationId) {
@@ -1283,7 +1285,7 @@ $audiences = [
                                             <td><?= e($grantee['year_level']) ?></td>
                                             <td><span class="workspace-program-code"><?= e($grantee['code']) ?></span></td>
                                             <td><span class="workspace-pill good"><?= (int)$grantee['document_submitted'] ?> / <?= (int)$grantee['document_total'] ?> Passed</span></td>
-                                            <td><span class="workspace-pill <?= $grantee['password_hash'] ? 'good' : '' ?>"><?= $grantee['password_hash'] ? 'Active Account' : 'No Account Yet' ?></span><small><?= e($grantee['status_name']) ?></small></td>
+                                            <td><span class="workspace-pill <?= $grantee['password_hash'] ? 'good' : '' ?>"><?= $grantee['password_hash'] ? 'Active Account' : 'Not Registered' ?></span><small><?= e($grantee['status_name']) ?></small></td>
                                             <td>
                                                 <div class="workspace-grantee-actions">
                                                     <button class="workspace-button secondary small" type="button" data-open-grantee-account="<?= (int)$grantee['grantee_id'] ?>">Edit Account</button>

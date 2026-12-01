@@ -3,7 +3,7 @@ require_once __DIR__ . '/../helpers.php';
 require_role('student');
 
 $programs = db()->query(
-    'SELECT scholarship_program_id, code, program_name FROM scholarship_program
+    'SELECT scholarship_program_id, code, program_name, required_docs_text FROM scholarship_program
      WHERE is_open=1 ORDER BY program_name'
 )->fetchAll();
 $degreePrograms = db()->query('SELECT degree_program_id, code, program_name FROM degree_program ORDER BY code')->fetchAll();
@@ -39,31 +39,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $gwa = filter_var($_POST['gwa'] ?? null, FILTER_VALIDATE_FLOAT);
     $units = filter_var($_POST['units_enrolled'] ?? null, FILTER_VALIDATE_INT);
     $income = filter_var($_POST['family_income'] ?? null, FILTER_VALIDATE_FLOAT);
-    $selectedProgramExists = false;
+    $selectedProgram = null;
     foreach ($programs as $program) {
         if ((int)$program['scholarship_program_id'] === $programId) {
-            $selectedProgramExists = true;
+            $selectedProgram = $program;
             break;
         }
     }
-    $validDegree = db()->prepare('SELECT 1 FROM degree_program WHERE degree_program_id=?');
+    $validDegree = db()->prepare('SELECT code FROM degree_program WHERE degree_program_id=?');
     $validDegree->execute([$degreeProgramId]);
-    $degreeExists = $validDegree->fetchColumn() !== false;
-    $validYear = db()->prepare('SELECT 1 FROM year_level WHERE year_level_id=?');
+    $degreeCode = $validDegree->fetchColumn();
+    $validYear = db()->prepare('SELECT year_level FROM year_level WHERE year_level_id=?');
     $validYear->execute([$yearLevelId]);
-    $yearExists = $validYear->fetchColumn() !== false;
+    $yearName = $validYear->fetchColumn();
 
     if (!workspace_csrf_valid()) {
         $error = 'Your form session expired. Reload the page and submit again.';
     } elseif (!$term) {
         $error = 'There is no active academic term. Please contact the scholarship coordinator.';
     } elseif (
-        !$selectedProgramExists || !$degreeProgramId || !$yearLevelId || !$degreeExists || !$yearExists
+        !$selectedProgram || !$degreeProgramId || !$yearLevelId
+        || $degreeCode === false || $yearName === false
         || $gwa === false || $gwa === null || $gwa < 1 || $gwa > 5
         || $units === false || $units === null || $units < 1
         || $income === false || $income === null || $income < 0
     ) {
         $error = 'Please provide valid application and academic information.';
+    } elseif (
+        $selectedProgram['code'] === 'PLDT'
+        && ($degreeCode !== 'BSED' || $yearName !== '1st Year')
+    ) {
+        $error = 'PLDT Gabay Guro is only open to first-year BSED (Education) students.';
     } else {
         try {
             db()->beginTransaction();
@@ -96,6 +102,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                  VALUES (?, ?, ?, ?, CURDATE())'
             );
             $stmt->execute([$enrollmentId, $programId, status_id('Pending'), $income]);
+            $applicationId = (int)db()->lastInsertId();
+            $documents = preg_split(
+                '/\R/',
+                (string)$selectedProgram['required_docs_text'],
+                -1,
+                PREG_SPLIT_NO_EMPTY
+            );
+            $documentStmt = db()->prepare(
+                "INSERT INTO application_document
+                 (application_id, requirement_name, submission_status)
+                 VALUES (?, ?, 'Missing')"
+            );
+            foreach ($documents as $document) {
+                $documentStmt->execute([$applicationId, trim($document)]);
+            }
             db()->commit();
             workspace_notice('Application submitted successfully.');
             redirect('dashboard.php?view=applications');
