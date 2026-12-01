@@ -139,7 +139,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             }
 
             $_SESSION['password_reset_notice'] =
-                'If this email belongs to an approved student account, a code will be sent. Check your inbox and spam folder; if it does not arrive, contact OSAS.';
+                "For privacy, we can't confirm whether this email is registered. If it belongs to an approved student account and email delivery is available, a code will arrive. Check spam or contact OSAS if it does not.";
             header('Location: forgot_password.php?step=verify');
             exit;
         }
@@ -277,7 +277,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         <h1>Reset your password</h1>
         <p class="password-reset-intro">We’ll email you a one-time code so you can create a new password.</p>
 
-        <?php if ($mailSettings === null): ?>
+        <?php if ($mailSettings === null && $error === ''): ?>
             <p class="form-message error" role="status">Gmail delivery is not configured on this server yet. Please contact OSAS.</p>
         <?php endif; ?>
         <?php if ($error): ?>
