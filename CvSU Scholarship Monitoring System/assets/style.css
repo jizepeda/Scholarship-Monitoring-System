@@ -2976,6 +2976,11 @@ nav.workspace-program-filters {
     padding: 14px 18px;
 }
 
+.workspace-checklist-dialog .workspace-modal-header > div {
+    flex: 1;
+    min-width: 0;
+}
+
 .workspace-checklist-dialog .workspace-modal-header h2 {
     font-size: 17px;
     line-height: 1.5;
@@ -3008,6 +3013,7 @@ nav.workspace-program-filters {
     color: #334155;
     background: #f8fafc;
     font-size: 12px;
+    margin-top: 8px;
 }
 
 .workspace-checklist-status-summary .workspace-pill {
@@ -3149,7 +3155,9 @@ nav.workspace-program-filters {
     gap: 7px;
 }
 
-.workspace-checklist-footer-actions form {
+.workspace-checklist-footer-actions form:not([hidden]) {
+    display: flex;
+    align-items: center;
     margin: 0;
 }
 

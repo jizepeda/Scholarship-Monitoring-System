@@ -1184,7 +1184,7 @@ $audiences = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=36">
+    <link rel="stylesheet" href="../assets/style.css?v=37">
 </head>
 <body class="workspace-page coordinator-workspace">
 <div class="workspace-shell">
@@ -1402,15 +1402,15 @@ $audiences = [
                                 <div>
                                     <h2 id="checklist-title-<?= (int)$application['application_id'] ?>">Review Uploaded Documents — <?= e($application['first_name'] . ' ' . $application['last_name']) ?> (<?= e($application['program_code']) ?>)</h2>
                                     <p class="workspace-checklist-applicant-meta"><span>Course: <?= e($application['degree_name']) ?> (<?= e($application['degree_code']) ?>)</span><span>Year: <?= e($application['year_level']) ?></span></p>
+                                    <div class="workspace-checklist-status-summary">
+                                        <strong>Application Status:</strong>
+                                        <span class="workspace-pill <?= $checklistStatus === 'Approved' ? 'good' : ($checklistStatus === 'Rejected' ? 'bad' : '') ?>" data-checklist-status data-persisted-status="<?= e($checklistStatus) ?>"><?= e($checklistStatus) ?></span>
+                                        <small data-checklist-status-message><?= $checklistStatus === 'Rejected' ? 'This application was rejected by the coordinator.' : ($checklistStatus === 'Approved' ? 'All required documents are verified.' : 'Status changes to Approved automatically after every document is verified.') ?></small>
+                                    </div>
                                 </div>
                                 <button class="workspace-modal-close" type="button" data-close-dialog aria-label="Close checklist">×</button>
                             </div>
                             <div class="workspace-modal-body">
-                                <div class="workspace-checklist-status-summary">
-                                    <strong>Application Status:</strong>
-                                    <span class="workspace-pill <?= $checklistStatus === 'Approved' ? 'good' : ($checklistStatus === 'Rejected' ? 'bad' : '') ?>" data-checklist-status data-persisted-status="<?= e($checklistStatus) ?>"><?= e($checklistStatus) ?></span>
-                                    <small data-checklist-status-message><?= $checklistStatus === 'Rejected' ? 'This application was rejected by the coordinator.' : ($checklistStatus === 'Approved' ? 'All required documents are verified.' : 'Status changes to Approved automatically after every document is verified.') ?></small>
-                                </div>
                                 <?php if (!$applicationDocs): ?>
                                     <p class="workspace-empty">No required documents are configured for this scholarship.</p>
                                 <?php else: ?>
