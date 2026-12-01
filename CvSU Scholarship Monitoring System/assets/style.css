@@ -3637,8 +3637,18 @@ nav.workspace-program-filters {
 
 .login-page .password-toggle {
     top: 10px;
-    color: #fff;
+    background: transparent;
+    color: var(--muted);
     font-size: 10px;
+}
+
+.login-page .password-toggle.is-visible {
+    background: var(--blue);
+    color: #fff;
+}
+
+.login-page .password-toggle[hidden] {
+    display: none;
 }
 
 .login-page .login-button {

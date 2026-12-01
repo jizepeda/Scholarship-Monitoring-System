@@ -57,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/style.css?v=9">
+    <link rel="stylesheet" href="assets/style.css?v=14">
 </head>
 <body class="login-page" data-page="login">
 <header class="portal-header">
@@ -105,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <label>Password
                     <span class="password-wrap">
                         <input type="password" name="password" id="password" placeholder="Enter your password" autocomplete="current-password" required>
-                        <button type="button" class="password-toggle" id="passwordToggle" aria-label="Show password">Show</button>
+                        <button type="button" class="password-toggle" id="passwordToggle" aria-label="Show password" hidden>Show</button>
                     </span>
                 </label>
                 <button type="submit" class="login-button"><?= $selectedRole === 'coordinator' ? 'Sign In' : 'Sign in to Scholar Portal' ?></button>
@@ -122,6 +122,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     </section>
 </main>
-<script src="assets/app.js?v=2" defer></script>
+<script src="assets/app.js?v=4" defer></script>
 </body>
 </html>

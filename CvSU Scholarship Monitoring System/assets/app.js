@@ -37,12 +37,29 @@ if (document.body.dataset.page === 'login') {
         });
     });
 
-    passwordToggle?.addEventListener('click', () => {
-        const visible = password.type === 'text';
-        password.type = visible ? 'password' : 'text';
-        passwordToggle.textContent = visible ? 'Show' : 'Hide';
-        passwordToggle.setAttribute('aria-label', visible ? 'Show password' : 'Hide password');
-    });
+    if (password && passwordToggle) {
+        const updatePasswordToggle = () => {
+            const hasPassword = password.value.length > 0;
+            passwordToggle.hidden = !hasPassword;
+            if (!hasPassword) {
+                password.type = 'password';
+                passwordToggle.textContent = 'Show';
+                passwordToggle.setAttribute('aria-label', 'Show password');
+                passwordToggle.classList.remove('is-visible');
+            }
+        };
+
+        password.addEventListener('input', updatePasswordToggle);
+        updatePasswordToggle();
+
+        passwordToggle.addEventListener('click', () => {
+            const visible = password.type === 'text';
+            password.type = visible ? 'password' : 'text';
+            passwordToggle.textContent = visible ? 'Show' : 'Hide';
+            passwordToggle.setAttribute('aria-label', visible ? 'Show password' : 'Hide password');
+            passwordToggle.classList.toggle('is-visible', !visible);
+        });
+    }
 }
 
 if (document.body.dataset.page === 'registration') {
