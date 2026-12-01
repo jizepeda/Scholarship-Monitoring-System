@@ -44,6 +44,9 @@ function status_id(string $name): int {
     }
     return (int)$id;
 }
+function student_is_eligible_for_scholarship_program(string $programCode, ?string $degreeCode, ?string $yearLevel): bool {
+    return $programCode !== 'PLDT' || ($degreeCode === 'BSED' && $yearLevel === '1st Year');
+}
 function validate_application_document_upload(array $file): array {
     $uploadError = filter_var($file['error'] ?? UPLOAD_ERR_NO_FILE, FILTER_VALIDATE_INT);
     if ($uploadError !== UPLOAD_ERR_OK) {

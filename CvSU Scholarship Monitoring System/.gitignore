@@ -1,5 +1,3 @@
 /uploads/*
 !/uploads/.gitkeep
 !/uploads/.htaccess
-/vendor/
-/mail_config.local.php

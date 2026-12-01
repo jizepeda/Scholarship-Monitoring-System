@@ -197,6 +197,7 @@ $navigation = [
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e(ucfirst($view)) ?> · Student Portal</title>
+    <link rel="icon" type="image/png" href="../assets/cvsu-logo.png?v=1">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -315,6 +316,11 @@ $navigation = [
                                 static fn(string $requirement): bool => $requirement !== ''
                             ));
                             $dialogId = 'student-program-dialog-' . (int)$program['scholarship_program_id'];
+                            $programEligible = student_is_eligible_for_scholarship_program(
+                                $program['code'],
+                                $currentEnrollment['degree_code'] ?? null,
+                                $currentEnrollment['year_level'] ?? null
+                            );
                             ?>
                             <dialog class="workspace-modal workspace-student-application-dialog" id="<?= e($dialogId) ?>" aria-labelledby="<?= e($dialogId) ?>-title">
                                 <div class="workspace-modal-header">
@@ -325,7 +331,7 @@ $navigation = [
                                     <button class="workspace-modal-close" type="button" data-close-student-program aria-label="Close requirements">×</button>
                                 </div>
                                 <div class="workspace-modal-body">
-                                    <?php if ($program['min_gwa'] !== null && $program['min_gwa'] !== ''): ?>
+                                    <?php if ($program['code'] !== 'PLDT' && $program['min_gwa'] !== null && $program['min_gwa'] !== ''): ?>
                                         <p class="workspace-student-program-eligibility"><strong>Minimum GWA:</strong> <?= e((string)$program['min_gwa']) ?></p>
                                     <?php endif; ?>
                                     <section class="workspace-student-program-requirements">
@@ -357,6 +363,8 @@ $navigation = [
                                         <p class="workspace-callout">Applications are unavailable because there is no active academic term.</p>
                                     <?php elseif (!$currentEnrollment): ?>
                                         <p class="workspace-callout">Applications are unavailable because your enrollment for the active term could not be found. Please contact the scholarship coordinator.</p>
+                                    <?php elseif (!$programEligible): ?>
+                                        <p class="workspace-callout">PLDT Gabay Guro is only open to first-year BSED students. Your current enrollment does not meet this requirement.</p>
                                     <?php else: ?>
                                         <form class="workspace-student-application-form" method="post" action="apply.php" enctype="multipart/form-data">
                                             <?= $csrfField ?>

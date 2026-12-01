@@ -49,10 +49,11 @@ if (!workspace_csrf_valid()) {
     $error = 'This scholarship is no longer open for applications.';
 } elseif (!$enrollment) {
     $error = 'Your enrollment for the active term could not be found. Please contact the scholarship coordinator.';
-} elseif (
-    $selectedProgram['code'] === 'PLDT'
-    && ($enrollment['degree_code'] !== 'BSED' || $enrollment['year_level'] !== '1st Year')
-) {
+} elseif (!student_is_eligible_for_scholarship_program(
+    $selectedProgram['code'],
+    $enrollment['degree_code'],
+    $enrollment['year_level']
+)) {
     $error = 'PLDT Gabay Guro is only open to first-year BSED (Education) students.';
 }
 
