@@ -290,79 +290,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw $exception;
             }
         }
-    } elseif ($action === 'create_account') {
-        $applicationId = filter_var($_POST['application_id'] ?? null, FILTER_VALIDATE_INT);
-        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-        $confirmPassword = is_string($_POST['confirm_password'] ?? null) ? $_POST['confirm_password'] : '';
-        if (!$applicationId) {
-            workspace_notice('Choose a valid application.', 'error');
-        } elseif (
-            strlen($password) < 8 || !preg_match('/[A-Z]/', $password)
-            || !preg_match('/[a-z]/', $password) || !preg_match('/[0-9]/', $password)
-        ) {
-            workspace_notice('Use at least 8 characters with uppercase, lowercase, and a number.', 'error');
-        } elseif ($password !== $confirmPassword) {
-            workspace_notice('The passwords do not match.', 'error');
-        } else {
-            db()->beginTransaction();
-            try {
-                $stmt = db()->prepare(
-                    "SELECT ast.status_name, s.student_id, s.password_hash, s.gmail,
-                            s.first_name, s.last_name, s.student_no
-                     FROM application a
-                     JOIN application_status ast ON ast.application_status_id=a.application_status_id
-                     JOIN enrollment e ON e.enrollment_id=a.enrollment_id
-                     JOIN student s ON s.student_id=e.student_id
-                     JOIN grantee g ON g.application_id=a.application_id
-                     WHERE a.application_id=? FOR UPDATE"
-                );
-                $stmt->execute([$applicationId]);
-                $application = $stmt->fetch();
-                $stmt = db()->prepare(
-                    "SELECT COUNT(*) AS document_total,
-                            SUM(CASE WHEN submission_status!='Submitted' THEN 1 ELSE 0 END) AS document_missing
-                     FROM application_document WHERE application_id=?"
-                );
-                $stmt->execute([$applicationId]);
-                $documentCounts = $stmt->fetch();
-                if (!$application || $application['status_name'] !== 'Approved') {
-                    db()->rollBack();
-                    workspace_notice('Approve the application before creating an account.', 'error');
-                } elseif ($application['password_hash'] !== null) {
-                    db()->rollBack();
-                    workspace_notice('A portal account already exists for this student.', 'error');
-                } elseif (
-                    (int)$documentCounts['document_total'] === 0
-                    || (int)$documentCounts['document_missing'] > 0
-                ) {
-                    db()->rollBack();
-                    workspace_notice('Verify every physical requirement before creating the account.', 'error');
-                } else {
-                    $stmt = db()->prepare(
-                        "UPDATE student SET password_hash=?, account_status='approved'
-                         WHERE student_id=? AND password_hash IS NULL"
-                    );
-                    $stmt->execute([password_hash($password, PASSWORD_DEFAULT), $application['student_id']]);
-                    if ($stmt->rowCount() !== 1) {
-                        throw new RuntimeException('The student account changed before it could be created.');
-                    }
-                    db()->commit();
-                    $_SESSION['workspace_created_credential'] = [
-                        'first_name' => $application['first_name'],
-                        'last_name' => $application['last_name'],
-                        'student_no' => $application['student_no'],
-                        'gmail' => $application['gmail'],
-                        'password' => $password
-                    ];
-                    workspace_notice('Grantee portal account created for ' . $application['gmail'] . '. Share the password securely.');
-                }
-            } catch (Throwable $exception) {
-                if (db()->inTransaction()) {
-                    db()->rollBack();
-                }
-                throw $exception;
-            }
-        }
     } elseif ($action === 'notify_applicant') {
         $applicationId = filter_var($_POST['application_id'] ?? null, FILTER_VALIDATE_INT);
         if (!$applicationId) {
@@ -751,8 +678,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $notice = take_workspace_notice();
-$createdCredential = $_SESSION['workspace_created_credential'] ?? null;
-unset($_SESSION['workspace_created_credential']);
 $programs = db()->query(
     'SELECT scholarship_program_id, code, program_name, implementing_body, min_gwa,
             is_open, start_date, end_date, slots_label, retention_rule,
@@ -1361,9 +1286,6 @@ $audiences = [
                                             <td><span class="workspace-pill <?= $grantee['password_hash'] ? 'good' : '' ?>"><?= $grantee['password_hash'] ? 'Active Account' : 'No Account Yet' ?></span><small><?= e($grantee['status_name']) ?></small></td>
                                             <td>
                                                 <div class="workspace-grantee-actions">
-                                                    <?php if (!$grantee['password_hash']): ?>
-                                                        <button class="workspace-button small" type="button" data-preview-grantee-account="<?= (int)$grantee['grantee_id'] ?>">Preview &amp; Create</button>
-                                                    <?php endif; ?>
                                                     <button class="workspace-button secondary small" type="button" data-open-grantee-account="<?= (int)$grantee['grantee_id'] ?>">Edit Account</button>
                                                 </div>
                                             </td>
@@ -1404,65 +1326,14 @@ $audiences = [
                                         </label>
                                     <?php endif; ?>
                                 </div>
-                                <p class="workspace-footnote"><?= $hasAccount ? 'Leave both password fields blank to keep the current password. New passwords need at least 8 characters, including uppercase, lowercase, and a number.' : 'Save student details here. Use Preview & Create to create the portal account and generate a temporary password.' ?></p>
+                                <p class="workspace-footnote"><?= $hasAccount ? 'Leave both password fields blank to keep the current password. New passwords need at least 8 characters, including uppercase, lowercase, and a number.' : 'The student creates their portal account during registration. You can update student details here.' ?></p>
                                 <div class="workspace-modal-actions">
                                     <button class="workspace-button secondary" type="button" data-close-dialog>Cancel</button>
                                     <button class="workspace-button" type="submit">Save Changes</button>
                                 </div>
                             </form>
                         </dialog>
-                        <?php if (!$hasAccount): ?>
-                            <dialog class="workspace-modal workspace-credential-dialog" id="grantee-preview-dialog-<?= (int)$grantee['grantee_id'] ?>" aria-labelledby="grantee-preview-title-<?= (int)$grantee['grantee_id'] ?>" data-student-name="<?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?>" data-student-no="<?= e($grantee['student_no']) ?>" data-student-email="<?= e($grantee['gmail']) ?>">
-                                <div class="workspace-modal-header">
-                                    <h2 id="grantee-preview-title-<?= (int)$grantee['grantee_id'] ?>">Preview &amp; Create Student Account</h2>
-                                    <button class="workspace-modal-close" type="button" data-close-dialog aria-label="Close credential preview">×</button>
-                                </div>
-                                <form method="post" class="workspace-form workspace-modal-body workspace-grantee-form" data-credential-form>
-                                    <?= $csrfField ?><input type="hidden" name="return_view" value="grantees"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="action" value="create_account"><input type="hidden" name="application_id" value="<?= (int)$grantee['application_id'] ?>">
-                                    <div class="workspace-credential-summary">
-                                        <span>Student</span><strong><?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?></strong>
-                                        <span>Student number</span><strong><?= e($grantee['student_no']) ?></strong>
-                                        <span>Registered Gmail</span><strong><?= e($grantee['gmail']) ?></strong>
-                                    </div>
-                                    <label>Temporary password
-                                        <input type="text" name="password" data-generated-password minlength="8" autocomplete="new-password" required>
-                                    </label>
-                                    <input type="hidden" name="confirm_password" data-confirm-password>
-                                    <label>Message preview
-                                        <textarea rows="4" readonly data-credential-message></textarea>
-                                    </label>
-                                    <div class="workspace-modal-actions">
-                                        <button class="workspace-button secondary" type="button" data-regenerate-password>Generate Another</button>
-                                        <button class="workspace-button secondary" type="button" data-close-dialog>Cancel</button>
-                                        <button class="workspace-button" type="submit">Create Account</button>
-                                    </div>
-                                </form>
-                            </dialog>
-                        <?php endif; ?>
                     <?php endforeach; ?>
-                    <?php if ($view === 'grantees' && is_array($createdCredential)): ?>
-                        <dialog class="workspace-modal workspace-credential-dialog" id="created-credential-dialog" aria-labelledby="created-credential-title">
-                            <div class="workspace-modal-header">
-                                <h2 id="created-credential-title">Portal Account Created</h2>
-                                <button class="workspace-modal-close" type="button" data-close-dialog aria-label="Close created account details">×</button>
-                            </div>
-                            <div class="workspace-form workspace-modal-body">
-                                <div class="workspace-credential-summary">
-                                    <span>Student</span><strong><?= e($createdCredential['first_name'] . ' ' . $createdCredential['last_name']) ?></strong>
-                                    <span>Student number</span><strong><?= e($createdCredential['student_no']) ?></strong>
-                                    <span>Registered Gmail</span><strong><?= e($createdCredential['gmail']) ?></strong>
-                                </div>
-                                <label>Temporary password
-                                    <input type="text" value="<?= e($createdCredential['password']) ?>" readonly data-created-password>
-                                </label>
-                                <p class="workspace-footnote" role="status" data-copy-status></p>
-                                <div class="workspace-modal-actions">
-                                    <button class="workspace-button secondary" type="button" data-copy-created-password>Copy Password</button>
-                                    <button class="workspace-button" type="button" data-close-dialog>Done</button>
-                                </div>
-                            </div>
-                        </dialog>
-                    <?php endif; ?>
                 </section>
 
             <?php elseif ($view === 'monitoring'): ?>
@@ -1719,14 +1590,6 @@ $audiences = [
         });
     });
 
-    document.querySelectorAll('[data-preview-grantee-account]').forEach(button => {
-        button.addEventListener('click', () => {
-            const dialog = document.getElementById(`grantee-preview-dialog-${button.dataset.previewGranteeAccount}`);
-            dialog?.showModal();
-            dialog?.querySelector('[data-regenerate-password]')?.click();
-        });
-    });
-
     document.querySelectorAll('[data-open-monitoring]').forEach(button => {
         button.addEventListener('click', () => {
             document.getElementById(`monitoring-dialog-${button.dataset.openMonitoring}`)?.showModal();
@@ -1746,57 +1609,6 @@ $audiences = [
         updateReasonField();
     });
 
-    document.querySelectorAll('[data-credential-form]').forEach(form => {
-        const dialog = form.closest('dialog');
-        const passwordField = form.querySelector('[data-generated-password]');
-        const confirmField = form.querySelector('[data-confirm-password]');
-        const messageField = form.querySelector('[data-credential-message]');
-        if (!dialog || !passwordField || !confirmField || !messageField) return;
-
-        const updateCredentialMessage = () => {
-            const loginUrl = new URL('../login.php', window.location.href);
-            messageField.value = `Hello ${dialog.dataset.studentName},\n\nYour scholarship portal account is ready.\nUsername: ${dialog.dataset.studentEmail}\nTemporary password: ${passwordField.value}\n\nSign in at ${loginUrl.origin}${loginUrl.pathname}\nKeep your password private and contact OSAS if you need a reset.`;
-        };
-
-        const generatePassword = () => {
-            if (!window.crypto || !window.crypto.getRandomValues) {
-                passwordField.value = '';
-                passwordField.setCustomValidity('Secure password generation is unavailable in this browser.');
-                form.querySelector('[type="submit"]')?.setAttribute('disabled', 'disabled');
-                return;
-            }
-            passwordField.setCustomValidity('');
-            form.querySelector('[type="submit"]')?.removeAttribute('disabled');
-            const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-            const lower = 'abcdefghijkmnopqrstuvwxyz';
-            const digits = '23456789';
-            const alphabet = upper + lower + digits + '!@#$%&*+-';
-            const randomValues = new Uint32Array(16);
-            window.crypto.getRandomValues(randomValues);
-            const password = [
-                upper[randomValues[0] % upper.length],
-                lower[randomValues[1] % lower.length],
-                digits[randomValues[2] % digits.length],
-                ...Array.from(randomValues.slice(3), value => alphabet[value % alphabet.length])
-            ];
-            for (let index = password.length - 1; index > 0; index--) {
-                const swapIndex = randomValues[index % randomValues.length] % (index + 1);
-                [password[index], password[swapIndex]] = [password[swapIndex], password[index]];
-            }
-            passwordField.value = password.join('');
-            confirmField.value = passwordField.value;
-            updateCredentialMessage();
-        };
-
-        passwordField.addEventListener('input', () => {
-            passwordField.setCustomValidity('');
-            form.querySelector('[type="submit"]')?.removeAttribute('disabled');
-            confirmField.value = passwordField.value;
-            updateCredentialMessage();
-        });
-        form.querySelector('[data-regenerate-password]')?.addEventListener('click', generatePassword);
-    });
-
     document.querySelectorAll('.workspace-grantee-form[data-has-account="1"]').forEach(form => {
         const password = form.querySelector('input[name="password"]');
         const confirmPassword = form.querySelector('input[name="confirm_password"]');
@@ -1814,28 +1626,6 @@ $audiences = [
     document.querySelectorAll('.workspace-modal [data-close-dialog]').forEach(button => {
         button.addEventListener('click', () => button.closest('dialog')?.close());
     });
-
-    const createdCredentialDialog = document.getElementById('created-credential-dialog');
-    if (createdCredentialDialog) {
-        createdCredentialDialog.showModal();
-        const passwordField = createdCredentialDialog.querySelector('[data-created-password]');
-        const copyStatus = createdCredentialDialog.querySelector('[data-copy-status]');
-        createdCredentialDialog.querySelector('[data-copy-created-password]')?.addEventListener('click', async () => {
-            if (!passwordField || !copyStatus) return;
-            if (!navigator.clipboard || !navigator.clipboard.writeText) {
-                passwordField.select();
-                copyStatus.textContent = 'Password selected. Press Ctrl+C to copy it.';
-                return;
-            }
-            try {
-                await navigator.clipboard.writeText(passwordField.value);
-                copyStatus.textContent = 'Temporary password copied.';
-            } catch {
-                passwordField.select();
-                copyStatus.textContent = 'Could not copy automatically. Password selected; press Ctrl+C to copy it.';
-            }
-        });
-    }
 
     const announcementDialog = document.getElementById('announcement-dialog');
     const announcementForm = document.getElementById('announcement-form');

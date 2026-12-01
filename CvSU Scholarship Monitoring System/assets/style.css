@@ -3981,3 +3981,288 @@ nav.workspace-program-filters {
 .workspace-monitoring-dialog [hidden] {
     display: none !important;
 }
+
+.login-subtitle {
+    margin: -4px 0 22px;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.registration-topbar {
+    display: flex;
+    min-height: 76px;
+    align-items: center;
+    padding: 0 max(24px, calc((100% - 1180px) / 2));
+    border-bottom: 1px solid #e6ebf2;
+    background: rgba(255, 255, 255, .96);
+}
+
+.registration-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    color: #172033;
+    text-decoration: none;
+}
+
+.registration-brand img {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+}
+
+.registration-brand strong,
+.registration-brand small {
+    display: block;
+}
+
+.registration-brand strong {
+    font-size: 13px;
+}
+
+.registration-brand small {
+    margin-top: 3px;
+    color: #64748b;
+    font-size: 11px;
+}
+
+.student-registration-page {
+    min-height: 100vh;
+    background: linear-gradient(135deg, rgba(13, 36, 83, .76), rgba(31, 78, 161, .68)), url("cvsu-building.png") center / cover fixed;
+}
+
+.student-registration-main {
+    padding: 38px 16px 56px;
+}
+
+.student-registration-shell {
+    width: min(940px, 100%);
+    margin: 0 auto;
+    padding: 34px 40px;
+    border: 1px solid rgba(226, 232, 240, .9);
+    border-radius: 20px;
+    background: rgba(255, 255, 255, .98);
+    box-shadow: 0 24px 70px rgba(8, 24, 55, .25);
+}
+
+.student-registration-heading {
+    margin-bottom: 26px;
+    text-align: center;
+}
+
+.student-registration-heading h1 {
+    margin: 0;
+    color: #172033;
+    font-size: 28px;
+}
+
+.student-registration-heading p {
+    margin: 8px 0 0;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.registration-progress-heading {
+    display: flex;
+    justify-content: space-between;
+    color: #1d4ed8;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.registration-progress-track {
+    height: 7px;
+    margin: 9px 0 24px;
+    overflow: hidden;
+    border-radius: 10px;
+    background: #e8edf4;
+}
+
+.registration-progress-bar {
+    width: 25%;
+    height: 100%;
+    border-radius: inherit;
+    background: #2563eb;
+    transition: width .2s ease;
+}
+
+.student-registration-steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.student-registration-step {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    color: #64748b;
+    text-align: center;
+}
+
+.student-registration-step span {
+    display: grid;
+    width: 38px;
+    height: 38px;
+    place-items: center;
+    border: 1px solid #cbd5e1;
+    border-radius: 50%;
+    color: #64748b;
+    background: #fff;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.student-registration-step small {
+    font-size: 10px;
+    line-height: 1.4;
+}
+
+.student-registration-step.active span,
+.student-registration-step.complete span {
+    border-color: #2563eb;
+    color: #fff;
+    background: #2563eb;
+}
+
+.student-registration-step.active small {
+    color: #1d4ed8;
+    font-weight: 800;
+}
+
+.student-registration-form .registration-card {
+    padding: 26px;
+}
+
+.student-registration-form .registration-card h2 {
+    color: #172033;
+}
+
+.student-registration-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 20px;
+}
+
+.student-registration-form .student-registration-grid label {
+    display: grid;
+    align-content: start;
+    gap: 7px;
+    margin: 0;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.student-registration-form .student-registration-grid input,
+.student-registration-form .student-registration-grid select,
+.student-registration-form .student-registration-grid textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 43px;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    color: #172033;
+    background: #fff;
+    font: inherit;
+    font-size: 13px;
+}
+
+.student-registration-form .student-registration-grid textarea {
+    min-height: 88px;
+    resize: vertical;
+}
+
+.student-registration-form .student-registration-grid input:focus,
+.student-registration-form .student-registration-grid select:focus,
+.student-registration-form .student-registration-grid textarea:focus {
+    outline: 3px solid rgba(37, 99, 235, .16);
+    border-color: #2563eb;
+}
+
+.student-registration-form .student-registration-grid input[readonly] {
+    color: #475569;
+    background: #f8fafc;
+}
+
+.student-registration-wide {
+    grid-column: 1 / -1;
+}
+
+.registration-optional,
+.registration-hint {
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 400;
+}
+
+.registration-actions.student-registration-actions {
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.student-registration-actions [hidden] {
+    display: none !important;
+}
+
+.registration-login-link {
+    margin: 22px 0 0;
+    color: #64748b;
+    text-align: center;
+    font-size: 12px;
+}
+
+.registration-login-link a {
+    font-weight: 800;
+}
+
+.student-scholarship-program-grid .workspace-panel {
+    margin: 0;
+}
+
+@media (max-width: 640px) {
+    .student-registration-main {
+        padding: 18px 10px 30px;
+    }
+
+    .student-registration-shell {
+        padding: 24px 16px;
+        border-radius: 14px;
+    }
+
+    .student-registration-heading h1 {
+        font-size: 23px;
+    }
+
+    .student-registration-steps {
+        gap: 4px;
+    }
+
+    .student-registration-step span {
+        width: 32px;
+        height: 32px;
+    }
+
+    .student-registration-step small {
+        font-size: 9px;
+    }
+
+    .student-registration-form .registration-card {
+        padding: 20px 16px;
+    }
+
+    .student-registration-grid {
+        grid-template-columns: 1fr;
+        gap: 14px;
+    }
+
+    .student-registration-wide {
+        grid-column: auto;
+    }
+}
