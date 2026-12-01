@@ -235,9 +235,9 @@ VALUES
         '2026-09-01',
         '2026-10-15',
         'Open to Enrolled Cavite Residents',
-        'Must remain enrolled at CvSU Bacoor City Campus and submit complete physical documents with dry seal.',
+        'Must remain enrolled at CvSU Bacoor City Campus and upload complete, legible digital copies of all required documents.',
         'Applicant''s Personal Letter addressed to the Provincial Governor\nCertificate of Registration (COR) — 1st Sem AY 2026–2027\nCertificate of Grades (COG) with Dry Seal or signed Grade 12 card\nOriginal Barangay Clearance / Indigency with scholarship purpose\nPhotocopy of School ID or Government ID with three specimen signatures',
-        'Use black ballpen and A4 bond paper.\nOne form per student; no erasures or reprinting.\nApplicants with complete hardcopies may visit Monday–Thursday, 8 AM–5 PM.'
+        'Upload clear, complete digital copies of each required document.\nSubmit one application per student and review each file before submitting.'
     ),
     (
         'TES',
