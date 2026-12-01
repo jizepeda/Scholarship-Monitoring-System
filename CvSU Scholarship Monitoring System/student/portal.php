@@ -155,19 +155,6 @@ $stmt = db()->prepare(
 $stmt->execute([$studentId]);
 $leaveRequests = $stmt->fetchAll();
 
-$stmt = db()->prepare(
-    "SELECT mr.gwa, cs.compliance_status, t.school_year, t.semester, p.program_name
-     FROM monitoring_record mr
-     JOIN grantee g ON g.grantee_id=mr.grantee_id
-     JOIN application a ON a.application_id=g.application_id
-     JOIN enrollment e ON e.enrollment_id=a.enrollment_id
-     JOIN scholarship_program p ON p.scholarship_program_id=a.scholarship_program_id
-     JOIN compliance_status cs ON cs.compliance_status_id=mr.compliance_status_id
-     JOIN academic_term t ON t.term_id=mr.term_id
-     WHERE e.student_id=? ORDER BY mr.monitoring_id DESC LIMIT 1"
-);
-$stmt->execute([$studentId]);
-$latestMonitoring = $stmt->fetch();
 $notice = take_workspace_notice();
 $csrfField = workspace_csrf_field();
 $latestApplication = $applications[0] ?? null;
@@ -261,7 +248,6 @@ $navigation = [
                 <section class="workspace-stat-grid">
                     <article class="workspace-stat-card"><small>Active Scholarship</small><strong><?= e($grantees[0]['code'] ?? '—') ?></strong><span><?= e($grantees[0]['program_name'] ?? 'No active grant yet') ?></span></article>
                     <article class="workspace-stat-card"><small>Grantee Standing</small><strong class="status-text"><?= e($grantees[0]['status_name'] ?? 'Applicant') ?></strong><span><?= e($grantees[0]['code'] ?? 'Application not approved') ?></span></article>
-                    <article class="workspace-stat-card"><small>Verified Term GWA</small><strong><?= $latestMonitoring && $latestMonitoring['gwa'] !== null ? e(number_format((float)$latestMonitoring['gwa'], 2)) : '—' ?></strong><span><?= $latestMonitoring ? e($latestMonitoring['school_year'] . ' · ' . $latestMonitoring['semester']) : 'Awaiting term verification' ?></span></article>
                 </section>
 
                 <section class="workspace-panel">
