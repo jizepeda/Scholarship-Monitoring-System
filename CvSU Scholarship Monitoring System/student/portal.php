@@ -183,12 +183,12 @@ $stmt->execute([$studentId, $activeTermId ?: 0]);
 $openPrograms = $stmt->fetchAll();
 
 $navigation = [
-    'overview' => ['Dashboard', '⌂'],
-    'programs' => ['Scholarship Programs', '☆'],
-    'applications' => ['My Applications', '▤'],
-    'loa' => ['Leave of Absence', '↗'],
-    'announcements' => ['Announcements', '◉'],
-    'profile' => ['My Profile', '○'],
+    'overview' => ['Dashboard', 'dashboard'],
+    'programs' => ['Scholarship Programs', 'programs'],
+    'applications' => ['My Applications', 'application'],
+    'loa' => ['Leave of Absence', 'loa'],
+    'announcements' => ['Announcements', 'announcements'],
+    'profile' => ['My Profile', 'profile'],
 ];
 ?>
 <!doctype html>
@@ -220,7 +220,7 @@ $navigation = [
         <nav class="workspace-nav" aria-label="Student navigation">
             <?php foreach ($navigation as $key => [$label, $icon]): ?>
                 <a class="<?= $view === $key ? 'active' : '' ?>" href="dashboard.php?view=<?= e($key) ?>">
-                    <span class="workspace-nav-icon"><?= e($icon) ?></span><?= e($label) ?>
+                    <?= workspace_icon($icon) ?><?= e($label) ?>
                 </a>
             <?php endforeach; ?>
         </nav>
@@ -229,7 +229,7 @@ $navigation = [
                 <small>Active term</small>
                 <strong><?= $activeTerm ? e($activeTerm['school_year'] . ' · ' . $activeTerm['semester']) : 'Not set' ?></strong>
             </div>
-            <a class="workspace-signout" href="../logout.php">⇥ &nbsp;Sign Out</a>
+            <a class="workspace-signout" href="../logout.php"><?= workspace_icon('signout', 'workspace-signout-icon') ?>Sign Out</a>
         </div>
     </aside>
 

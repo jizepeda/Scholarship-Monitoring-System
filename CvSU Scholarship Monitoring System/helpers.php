@@ -47,6 +47,30 @@ function status_id(string $name): int {
 function student_is_eligible_for_scholarship_program(string $programCode, ?string $degreeCode, ?string $yearLevel): bool {
     return $programCode !== 'PLDT' || ($degreeCode === 'BSED' && $yearLevel === '1st Year');
 }
+function workspace_icon(string $name, string $class = 'workspace-nav-icon'): string {
+    static $icons = [
+        'dashboard' => '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/>',
+        'programs' => '<path d="m2 10 10-5 10 5-10 5-10-5Z"/><path d="M6 12v4.5c3.5 2.5 8.5 2.5 12 0V12M22 10v6"/>',
+        'application' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
+        'applicants' => '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+        'checklist' => '<rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 4.5V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1.5m-7 7.5 1.5 1.5L12 11m2 1h2M8 17h8"/>',
+        'medal' => '<circle cx="12" cy="8" r="5"/><path d="m8.4 12.1-1 9L12 18l4.6 3.1-1-9"/>',
+        'monitoring' => '<path d="M3 3v18h18M7 14l4-4 4 3 6-7"/>',
+        'loa' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><circle cx="12" cy="15" r="3"/><path d="M12 13v2l1.5 1"/>',
+        'announcements' => '<path d="M3 11v2a2 2 0 0 0 2 2h2l9 5V4l-9 5H5a2 2 0 0 0-2 2Z"/><path d="m12 16 2 5m5-12a4 4 0 0 1 0 6"/>',
+        'profile' => '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+        'signout' => '<path d="m10 17 5-5-5-5m5 5H3"/><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/>',
+    ];
+
+    if (!isset($icons[$name])) {
+        throw new InvalidArgumentException('Unknown workspace icon.');
+    }
+
+    return '<svg class="' . e($class) . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+        . 'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
+        . $icons[$name]
+        . '</svg>';
+}
 function validate_application_document_upload(array $file): array {
     $uploadError = filter_var($file['error'] ?? UPLOAD_ERR_NO_FILE, FILTER_VALIDATE_INT);
     if ($uploadError !== UPLOAD_ERR_OK) {

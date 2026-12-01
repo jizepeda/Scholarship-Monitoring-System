@@ -1735,10 +1735,11 @@ nav.portal-header-nav {
 }
 
 .workspace-nav-icon {
+    display: block;
+    flex: 0 0 18px;
     width: 18px;
-    color: #64748b;
-    font-size: 15px;
-    text-align: center;
+    height: 18px;
+    color: inherit;
 }
 
 .workspace-nav-count {
@@ -1783,11 +1784,20 @@ nav.portal-header-nav {
 }
 
 .workspace-signout {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     padding: 7px 4px;
     color: #c43145;
     font-size: 11px;
     font-weight: 700;
     text-decoration: none;
+}
+
+.workspace-signout-icon {
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
 }
 
 .workspace-main {

@@ -958,14 +958,14 @@ $checklistApplications = array_values(array_filter($checklistBaseApplications, s
     return true;
 }));
 $navigation = [
-    'overview' => ['Dashboard Overview', '⌂'],
-    'programs' => ['Scholarship Programs', '▦'],
-    'applicants' => ['Online Applicants', '♙'],
-    'checklist' => ['Physical Checklist', '☑'],
-    'grantees' => ['Grantee Accounts', '♧'],
-    'monitoring' => ['Grantee Monitoring', '◉'],
-    'loa' => ['LOA Filings', '↗'],
-    'announcements' => ['Announcements', '◌'],
+    'overview' => ['Dashboard Overview', 'dashboard'],
+    'programs' => ['Scholarship Programs', 'programs'],
+    'applicants' => ['Online Applicants', 'applicants'],
+    'checklist' => ['Physical Checklist', 'checklist'],
+    'grantees' => ['Grantee Accounts', 'medal'],
+    'monitoring' => ['Grantee Monitoring', 'monitoring'],
+    'loa' => ['LOA Filings', 'loa'],
+    'announcements' => ['Announcements', 'announcements'],
 ];
 $audiences = [
     'All Scholars & Applicants',
@@ -1002,7 +1002,7 @@ $audiences = [
         <nav class="workspace-nav" aria-label="Coordinator navigation">
             <?php foreach ($navigation as $key => [$label, $icon]): ?>
                 <a class="<?= $view === $key ? 'active' : '' ?>" href="dashboard.php?view=<?= e($key) ?>">
-                    <span class="workspace-nav-icon"><?= e($icon) ?></span><?= e($label) ?>
+                    <?= workspace_icon($icon) ?><?= e($label) ?>
                     <?php if ($key === 'loa' && $pendingLeaveCount): ?><span class="workspace-nav-count"><?= $pendingLeaveCount ?></span><?php endif; ?>
                 </a>
             <?php endforeach; ?>
@@ -1012,7 +1012,7 @@ $audiences = [
                 <small>Active term</small>
                 <strong><?= $activeTerm ? e($activeTerm['school_year'] . ' · ' . $activeTerm['semester']) : 'Not set' ?></strong>
             </div>
-            <a class="workspace-signout" href="../logout.php">⇥ &nbsp;Sign Out</a>
+            <a class="workspace-signout" href="../logout.php"><?= workspace_icon('signout', 'workspace-signout-icon') ?>Sign Out</a>
         </div>
     </aside>
 
