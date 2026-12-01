@@ -1184,7 +1184,7 @@ $audiences = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=37">
+    <link rel="stylesheet" href="../assets/style.css?v=38">
 </head>
 <body class="workspace-page coordinator-workspace">
 <div class="workspace-shell">
@@ -1450,27 +1450,27 @@ $audiences = [
                                         <?php endforeach; ?>
                                     </form>
                                 <?php endif; ?>
-                                <div class="workspace-review-footer">
-                                    <p>GWA / academic eligibility: <?= $application['gwa'] === null ? 'Verify from uploaded documents' : e(number_format((float)$application['gwa'], 2)) ?><?= $application['min_gwa'] !== null ? ' · minimum ' . e(number_format((float)$application['min_gwa'], 2)) : '' ?></p>
-                                    <div class="workspace-checklist-footer-actions">
-                                        <?php if ($missingCount > 0): ?>
-                                            <form method="post" data-checklist-notify>
-                                                <?= $csrfField ?><input type="hidden" name="return_view" value="checklist"><input type="hidden" name="return_application_id" value="<?= (int)$application['application_id'] ?>"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="return_app_status" value="<?= e($checklistAppStatus) ?>"><input type="hidden" name="action" value="notify_applicant"><input type="hidden" name="application_id" value="<?= (int)$application['application_id'] ?>">
-                                                <button class="workspace-button notify small" type="submit">Notify Incomplete Requirements</button>
-                                            </form>
-                                        <?php endif; ?>
-                                        <?php if ($checklistStatus !== 'Rejected' && !(bool)$application['has_account']): ?>
-                                            <form method="post" data-confirm-reject>
-                                                <?= $csrfField ?><input type="hidden" name="return_view" value="checklist"><input type="hidden" name="return_application_id" value="<?= (int)$application['application_id'] ?>"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="return_app_status" value="<?= e($checklistAppStatus) ?>"><input type="hidden" name="action" value="reject_application"><input type="hidden" name="application_id" value="<?= (int)$application['application_id'] ?>">
-                                                <button class="workspace-button danger small" type="submit">Reject Application</button>
-                                            </form>
-                                        <?php endif; ?>
-                                        <?php if ($applicationDocs): ?>
-                                            <button class="workspace-button small" type="submit" form="<?= e($checklistFormId) ?>">Done</button>
-                                        <?php else: ?>
-                                            <button class="workspace-button small" type="button" data-close-dialog>Done</button>
-                                        <?php endif; ?>
-                                    </div>
+                            </div>
+                            <div class="workspace-review-footer">
+                                <p>GWA / academic eligibility: <?= $application['gwa'] === null ? 'Verify from uploaded documents' : e(number_format((float)$application['gwa'], 2)) ?><?= $application['min_gwa'] !== null ? ' · minimum ' . e(number_format((float)$application['min_gwa'], 2)) : '' ?></p>
+                                <div class="workspace-checklist-footer-actions">
+                                    <?php if ($missingCount > 0): ?>
+                                        <form method="post" data-checklist-notify>
+                                            <?= $csrfField ?><input type="hidden" name="return_view" value="checklist"><input type="hidden" name="return_application_id" value="<?= (int)$application['application_id'] ?>"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="return_app_status" value="<?= e($checklistAppStatus) ?>"><input type="hidden" name="action" value="notify_applicant"><input type="hidden" name="application_id" value="<?= (int)$application['application_id'] ?>">
+                                            <button class="workspace-button notify small" type="submit">Notify Incomplete Requirements</button>
+                                        </form>
+                                    <?php endif; ?>
+                                    <?php if ($checklistStatus !== 'Rejected' && !(bool)$application['has_account']): ?>
+                                        <form method="post" data-confirm-reject>
+                                            <?= $csrfField ?><input type="hidden" name="return_view" value="checklist"><input type="hidden" name="return_application_id" value="<?= (int)$application['application_id'] ?>"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="return_app_status" value="<?= e($checklistAppStatus) ?>"><input type="hidden" name="action" value="reject_application"><input type="hidden" name="application_id" value="<?= (int)$application['application_id'] ?>">
+                                            <button class="workspace-button danger small" type="submit">Reject Application</button>
+                                        </form>
+                                    <?php endif; ?>
+                                    <?php if ($applicationDocs): ?>
+                                        <button class="workspace-button small" type="submit" form="<?= e($checklistFormId) ?>">Done</button>
+                                    <?php else: ?>
+                                        <button class="workspace-button small" type="button" data-close-dialog>Done</button>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </dialog>
