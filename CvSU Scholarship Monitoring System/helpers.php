@@ -156,7 +156,11 @@ function send_announcement_emails(array $recipients, string $title, string $cont
         return ['sent' => 0, 'failed' => 0];
     }
 
-    $mailer = create_gmail_mailer(true);
+    try {
+        $mailer = create_gmail_mailer(true);
+    } catch (\PHPMailer\PHPMailer\Exception $exception) {
+        throw new GmailNotificationException('Gmail mailer could not be initialized.', 0, $exception);
+    }
     $escape = static fn(string $value): string => htmlspecialchars(
         $value,
         ENT_QUOTES | ENT_SUBSTITUTE,

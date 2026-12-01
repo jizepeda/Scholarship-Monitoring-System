@@ -3644,9 +3644,10 @@ nav.workspace-program-filters {
     display: flex;
     align-items: center;
     gap: 8px;
-    color: #64748b;
-    font-size: 10px;
+    color: #475569;
+    font-size: 12px;
     font-weight: 600;
+    cursor: pointer;
 }
 
 .workspace-announcement-email-option input {
@@ -3654,6 +3655,13 @@ nav.workspace-program-filters {
     min-height: 14px;
     margin: 0;
     padding: 0;
+}
+
+.workspace-announcement-email-note {
+    margin: -6px 0 0;
+    color: #64748b;
+    font-size: 11px;
+    line-height: 1.45;
 }
 
 @media (max-width: 900px) {

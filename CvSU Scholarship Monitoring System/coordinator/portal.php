@@ -1725,7 +1725,7 @@ $audiences = [
                         </label>
                         <label>Announcement details *<textarea name="content" id="announcement-content" rows="6" maxlength="10000" required></textarea></label>
                         <label class="workspace-announcement-email-option"> <input type="checkbox" name="send_email" value="1"> Also email this announcement to its targeted students</label>
-                        <p class="workspace-form-hint">This option emails only students who can see the announcement in the portal. For saved announcements, use “Send via Gmail.”</p>
+                        <p class="workspace-announcement-email-note">This option emails only students who can see the announcement in the portal. For saved announcements, use “Send via Gmail.”</p>
                         <div class="workspace-modal-actions">
                             <button class="workspace-button secondary" type="button" data-close-dialog>Cancel</button>
                             <button class="workspace-button" type="submit" id="announcement-submit">Save Announcement</button>
