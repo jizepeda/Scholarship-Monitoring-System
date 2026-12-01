@@ -1734,6 +1734,11 @@ nav.portal-header-nav {
     background: #eff6ff;
 }
 
+.workspace-nav a:hover .workspace-nav-icon,
+.workspace-nav a.active .workspace-nav-icon {
+    filter: brightness(0) saturate(100%) invert(27%) sepia(95%) saturate(1788%) hue-rotate(210deg) brightness(93%) contrast(95%);
+}
+
 .workspace-nav-icon {
     display: block;
     flex: 0 0 18px;
@@ -1798,6 +1803,7 @@ nav.portal-header-nav {
     flex: 0 0 18px;
     width: 18px;
     height: 18px;
+    filter: brightness(0) saturate(100%) invert(24%) sepia(78%) saturate(1440%) hue-rotate(312deg) brightness(91%) contrast(91%);
 }
 
 .workspace-main {
