@@ -2599,6 +2599,7 @@ nav.portal-header-nav {
 
 .workspace-program-card-actions {
     display: flex;
+    flex-wrap: wrap;
     grid-column: 1 / -1;
     align-items: center;
     justify-content: space-between;
@@ -2614,13 +2615,13 @@ nav.portal-header-nav {
     margin: 0;
 }
 
-.workspace-program-card-actions .workspace-button:first-child {
+.workspace-program-card-actions .workspace-button.secondary {
     border-color: #dce3ed;
     color: #334155;
     background: #fff;
 }
 
-.workspace-program-card-actions .workspace-button:first-child:hover {
+.workspace-program-card-actions .workspace-button.secondary:hover {
     border-color: #93c5fd;
     color: #1d4ed8;
     background: #eff6ff;
@@ -3200,6 +3201,196 @@ nav.workspace-program-filters {
     min-height: 38px;
     padding: 8px 10px;
     font-size: 10px;
+}
+
+.workspace-modal.workspace-student-application-dialog {
+    width: min(760px, calc(100% - 32px));
+    max-width: 760px;
+    max-height: 90vh;
+}
+
+.workspace-student-application-dialog .workspace-modal-header h2 {
+    font-size: 16px;
+    line-height: 1.45;
+}
+
+.workspace-student-application-dialog .workspace-modal-body {
+    display: grid;
+    max-height: calc(90vh - 68px);
+    gap: 12px;
+}
+
+.workspace-student-program-eligibility {
+    margin: 0;
+    color: #475569;
+    font-size: 12px;
+}
+
+.workspace-student-program-requirements,
+.workspace-student-program-rules {
+    margin: 0;
+    padding: 14px 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+}
+
+.workspace-student-program-requirements {
+    border-color: #f4dfa0;
+    background: #fff9e9;
+}
+
+.workspace-student-program-rules {
+    background: #f1f5f9;
+}
+
+.workspace-student-program-requirements h3,
+.workspace-student-program-rules h3,
+.workspace-student-application-form h3 {
+    margin: 0;
+    color: #1e293b;
+    font-size: 13px;
+}
+
+.workspace-student-program-requirements ol {
+    display: grid;
+    gap: 5px;
+    margin: 9px 0 0;
+    padding-left: 20px;
+    color: #475569;
+    font-size: 11px;
+    line-height: 1.55;
+}
+
+.workspace-student-program-requirements p,
+.workspace-student-program-rules p {
+    margin: 8px 0 0;
+    color: #475569;
+    font-size: 11px;
+    line-height: 1.55;
+}
+
+.workspace-student-application-form {
+    display: grid;
+    gap: 12px;
+    padding-top: 4px;
+}
+
+.workspace-student-application-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.workspace-student-application-grid label,
+.workspace-student-upload-field {
+    display: grid;
+    min-width: 0;
+    gap: 6px;
+    color: #334155;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.workspace-student-application-grid input,
+.workspace-student-application-grid select {
+    width: 100%;
+    min-height: 40px;
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid #d5deeb;
+    border-radius: 8px;
+    color: #1e293b;
+    background: #fff;
+    font: inherit;
+}
+
+.workspace-student-cor-checkbox {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    color: #475569;
+    font-size: 11px;
+}
+
+.workspace-student-cor-checkbox input {
+    margin: 2px 0 0;
+}
+
+.workspace-student-upload-help {
+    margin: -6px 0 0;
+    color: #64748b;
+    font-size: 10px;
+}
+
+.workspace-student-upload-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.workspace-student-upload-field {
+    align-content: start;
+    padding: 11px;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    background: #f8fafc;
+}
+
+.workspace-student-upload-field strong {
+    line-height: 1.45;
+}
+
+.workspace-student-upload-field input[type="file"] {
+    width: 100%;
+    min-width: 0;
+    font-size: 10px;
+    font-weight: 500;
+}
+
+.workspace-student-upload-field small {
+    color: #64748b;
+    font-size: 9px;
+    font-weight: 500;
+}
+
+.workspace-student-application-form .workspace-modal-actions {
+    margin-top: 2px;
+    padding-top: 12px;
+    border-top: 1px solid #edf0f5;
+}
+
+.workspace-doc-download {
+    display: inline-flex;
+    width: fit-content;
+    margin-top: 6px;
+    color: #1d4ed8;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.workspace-doc-upload-missing {
+    margin-top: 6px;
+    color: #b91c1c;
+    font-size: 10px;
+}
+
+.workspace-doc-upload-pending {
+    display: block;
+    margin-top: 4px;
+    color: #a16207;
+    font-size: 10px;
+}
+
+@media (max-width: 640px) {
+    .workspace-student-application-dialog .workspace-modal-header,
+    .workspace-student-application-dialog .workspace-modal-body {
+        padding: 14px;
+    }
+
+    .workspace-student-application-grid,
+    .workspace-student-upload-list {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 .workspace-announcement-manager {

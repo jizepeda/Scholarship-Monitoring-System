@@ -1214,12 +1214,13 @@ $audiences = [
                                                     <div class="workspace-doc-actions">
                                                         <select class="workspace-doc-status-select" name="documents[<?= (int)$document['app_doc_id'] ?>][submission_status]" aria-label="Status for <?= e($document['requirement_name']) ?>">
                                                             <option value="Submitted" <?= !$documentIsMissing ? 'selected' : '' ?>>Verified</option>
-                                                            <option value="Missing" <?= $documentIsMissing ? 'selected' : '' ?>>Needs correction / missing</option>
+                                                            <option value="Missing" <?= $documentIsMissing ? 'selected' : '' ?>>Not verified / needs correction</option>
                                                         </select>
                                                     </div>
                                                 </div>
                                                 <?php if (!empty($document['document_path'])): ?>
                                                     <a class="workspace-doc-download" href="document.php?id=<?= (int)$document['app_doc_id'] ?>">Download uploaded file</a>
+                                                    <?php if ($documentIsMissing): ?><small class="workspace-doc-upload-pending">Uploaded and waiting for review.</small><?php endif; ?>
                                                 <?php else: ?>
                                                     <small class="workspace-doc-upload-missing">No file uploaded.</small>
                                                 <?php endif; ?>
