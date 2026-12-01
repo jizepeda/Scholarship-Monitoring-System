@@ -3155,8 +3155,9 @@ nav.workspace-program-filters {
 
 .workspace-checklist-footer-actions {
     display: flex;
+    width: 100%;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: center;
     flex-wrap: wrap;
     gap: 7px;
 }
@@ -3169,6 +3170,8 @@ nav.workspace-program-filters {
 
 .workspace-checklist-footer-actions .workspace-button {
     min-height: 36px;
+    margin: 0;
+    align-self: center;
     font-size: 11px;
 }
 
