@@ -78,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <main class="login-shell">
     <section class="login-form-panel">
         <div class="login-form">
-            <p class="eyebrow">Scholar / Staff Portal</p>
+            <p class="eyebrow">Student / Staff Portal</p>
             <h1 id="loginTitle"><?= $selectedRole === 'coordinator' ? 'Coordinator Login' : 'Student Login' ?></h1>
             <p class="login-subtitle" id="loginSubtitle"><?= $selectedRole === 'coordinator' ? 'Review student applications, verify physical documents, and manage scholar accounts.' : 'Sign in to apply for scholarships and track your portal updates.' ?></p>
 
