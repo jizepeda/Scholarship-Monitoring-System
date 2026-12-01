@@ -1172,7 +1172,7 @@ $audiences = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=35">
+    <link rel="stylesheet" href="../assets/style.css?v=36">
 </head>
 <body class="workspace-page coordinator-workspace">
 <div class="workspace-shell">
@@ -1420,14 +1420,13 @@ $audiences = [
                                                     </div>
                                                 </div>
                                                 <?php if ($documentHasUpload): ?>
-                                                    <details class="workspace-doc-preview">
-                                                        <summary>Preview uploaded file</summary>
-                                                        <iframe
-                                                            src="document.php?id=<?= (int)$document['app_doc_id'] ?>#toolbar=0"
-                                                            title="Preview of <?= e($document['requirement_name']) ?>"
-                                                            loading="lazy"
-                                                        ></iframe>
-                                                    </details>
+                                                    <a
+                                                        class="workspace-doc-open workspace-button secondary small"
+                                                        href="document.php?id=<?= (int)$document['app_doc_id'] ?>"
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        aria-label="Open <?= e($document['requirement_name']) ?> in a new tab"
+                                                    >Open uploaded file in new tab</a>
                                                     <?php if ($documentIsMissing): ?><small class="workspace-doc-upload-pending">Uploaded and waiting for review.</small><?php endif; ?>
                                                 <?php else: ?>
                                                     <small class="workspace-doc-upload-missing">No file uploaded.</small>
@@ -1782,7 +1781,7 @@ $audiences = [
             const documentRow = select.closest('.workspace-doc-row');
             const remarkField = documentRow?.querySelector('.workspace-doc-remark');
             const remarkInput = remarkField?.querySelector('input');
-            const hasUpload = Boolean(documentRow?.querySelector('.workspace-doc-preview'));
+            const hasUpload = Boolean(documentRow?.querySelector('.workspace-doc-open'));
             const updateDocumentRow = () => {
                 if (remarkField) {
                     remarkField.hidden = select.value !== 'Missing';
