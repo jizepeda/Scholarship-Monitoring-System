@@ -25,21 +25,11 @@ $finishPost = static function (string $destination): never {
             $returnParams['q'] = $query;
         }
         if ($destination === 'grantees') {
-            $accountStatus = is_string($_POST['return_account_status'] ?? null)
-                ? $_POST['return_account_status']
+            $standing = is_string($_POST['return_standing'] ?? null)
+                ? $_POST['return_standing']
                 : 'ALL';
-            if (in_array($accountStatus, [
-                'ALL',
-                'ACCOUNT_ACTIVE',
-                'ACCOUNT_PENDING',
-                'ACCOUNT_REJECTED',
-                'ACCOUNT_NOT_REGISTERED',
-                'ACCOUNT_DISABLED',
-                'STANDING_ACTIVE',
-                'STANDING_ON_LEAVE',
-                'STANDING_INACTIVE',
-            ], true)) {
-                $returnParams['account_status'] = $accountStatus;
+            if (in_array($standing, ['ALL', 'Active', 'On Leave', 'Inactive'], true)) {
+                $returnParams['standing'] = $standing;
             }
         }
         if ($destination === 'checklist') {
@@ -1201,22 +1191,17 @@ $programFilter = is_string($_GET['program'] ?? null) ? strtoupper(trim($_GET['pr
 if ($programFilter !== 'ALL' && !in_array($programFilter, $programCodes, true)) {
     $programFilter = 'ALL';
 }
-$accountStatusOptions = [
+$standingOptions = [
     'ALL' => 'All statuses',
-    'ACCOUNT_ACTIVE' => 'Active account',
-    'ACCOUNT_PENDING' => 'Pending approval',
-    'ACCOUNT_REJECTED' => 'Registration rejected',
-    'ACCOUNT_NOT_REGISTERED' => 'Not registered',
-    'ACCOUNT_DISABLED' => 'Disabled account',
-    'STANDING_ACTIVE' => 'Active standing',
-    'STANDING_ON_LEAVE' => 'On Leave',
-    'STANDING_INACTIVE' => 'Inactive standing',
+    'Active' => 'Active',
+    'On Leave' => 'On Leave',
+    'Inactive' => 'Inactive',
 ];
-$accountStatusFilter = is_string($_GET['account_status'] ?? null)
-    ? $_GET['account_status']
+$standingFilter = is_string($_GET['standing'] ?? null)
+    ? $_GET['standing']
     : 'ALL';
-if (!array_key_exists($accountStatusFilter, $accountStatusOptions)) {
-    $accountStatusFilter = 'ALL';
+if (!array_key_exists($standingFilter, $standingOptions)) {
+    $standingFilter = 'ALL';
 }
 $visibleApplications = array_values(array_filter($applications, static function (array $application) use ($search, $programFilter): bool {
     if ($programFilter !== 'ALL' && $application['program_code'] !== $programFilter) {
@@ -1234,36 +1219,11 @@ $eligibleGrantees = array_values(array_filter($grantees, static function (array 
         && (int)$grantee['document_total'] > 0
         && (int)$grantee['document_total'] === (int)$grantee['document_submitted'];
 }));
-$visibleGranteeAccounts = array_values(array_filter($eligibleGrantees, static function (array $grantee) use ($search, $programFilter, $accountStatusFilter): bool {
+$visibleGranteeAccounts = array_values(array_filter($eligibleGrantees, static function (array $grantee) use ($search, $programFilter, $standingFilter): bool {
     if ($programFilter !== 'ALL' && $grantee['code'] !== $programFilter) {
         return false;
     }
-    $isActiveAccount = $grantee['account_status'] === 'approved' && $grantee['password_hash'] !== null;
-    if ($accountStatusFilter === 'ACCOUNT_ACTIVE' && !$isActiveAccount) {
-        return false;
-    }
-    if ($accountStatusFilter === 'ACCOUNT_PENDING' && $grantee['account_status'] !== 'pending') {
-        return false;
-    }
-    if ($accountStatusFilter === 'ACCOUNT_REJECTED' && $grantee['account_status'] !== 'rejected') {
-        return false;
-    }
-    if (
-        $accountStatusFilter === 'ACCOUNT_NOT_REGISTERED'
-        && !($grantee['account_status'] === 'approved' && $grantee['password_hash'] === null)
-    ) {
-        return false;
-    }
-    if ($accountStatusFilter === 'ACCOUNT_DISABLED' && $grantee['account_status'] !== 'disabled') {
-        return false;
-    }
-    if ($accountStatusFilter === 'STANDING_ACTIVE' && $grantee['status_name'] !== 'Active') {
-        return false;
-    }
-    if ($accountStatusFilter === 'STANDING_ON_LEAVE' && $grantee['status_name'] !== 'On Leave') {
-        return false;
-    }
-    if ($accountStatusFilter === 'STANDING_INACTIVE' && $grantee['status_name'] !== 'Inactive') {
+    if ($standingFilter !== 'ALL' && $grantee['status_name'] !== $standingFilter) {
         return false;
     }
     if ($search === '') {
@@ -1378,7 +1338,7 @@ $audiences = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=42">
+    <link rel="stylesheet" href="../assets/style.css?v=43">
 </head>
 <body class="workspace-page coordinator-workspace">
 <div class="workspace-shell">
@@ -1674,17 +1634,17 @@ $audiences = [
                 <section class="workspace-panel workspace-grantee-panel">
                     <div class="workspace-grantee-toolbar">
                         <nav class="workspace-program-filters" aria-label="Filter grantees by scholarship program">
-                            <a class="<?= $programFilter === 'ALL' ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=ALL&amp;account_status=<?= e(rawurlencode($accountStatusFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>">All Programs</a>
+                            <a class="<?= $programFilter === 'ALL' ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=ALL&amp;standing=<?= e(rawurlencode($standingFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>">All Programs</a>
                             <?php foreach ($programCodes as $code): ?>
-                                <a class="<?= $programFilter === $code ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=<?= e(rawurlencode($code)) ?>&amp;account_status=<?= e(rawurlencode($accountStatusFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>"><?= e($code) ?></a>
+                                <a class="<?= $programFilter === $code ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=<?= e(rawurlencode($code)) ?>&amp;standing=<?= e(rawurlencode($standingFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>"><?= e($code) ?></a>
                             <?php endforeach; ?>
                         </nav>
                         <form method="get" class="workspace-search-form workspace-grantee-search">
                             <input type="hidden" name="view" value="grantees">
                             <input type="hidden" name="program" value="<?= e($programFilter) ?>">
-                            <select name="account_status" aria-label="Filter by account or scholarship standing">
-                                <?php foreach ($accountStatusOptions as $value => $label): ?>
-                                    <option value="<?= e($value) ?>" <?= $accountStatusFilter === $value ? 'selected' : '' ?>><?= e($label) ?></option>
+                            <select name="standing" aria-label="Filter by scholarship standing">
+                                <?php foreach ($standingOptions as $value => $label): ?>
+                                    <option value="<?= e($value) ?>" <?= $standingFilter === $value ? 'selected' : '' ?>><?= e($label) ?></option>
                                 <?php endforeach; ?>
                             </select>
                             <input type="search" name="q" value="<?= e($search) ?>" placeholder="Search student name or no.">
@@ -1701,7 +1661,7 @@ $audiences = [
                             <input type="hidden" name="return_view" value="grantees">
                             <input type="hidden" name="return_program" value="<?= e($programFilter) ?>">
                             <input type="hidden" name="return_q" value="<?= e($search) ?>">
-                            <input type="hidden" name="return_account_status" value="<?= e($accountStatusFilter) ?>">
+                            <input type="hidden" name="return_standing" value="<?= e($standingFilter) ?>">
                             <input type="hidden" name="action" value="disable_grantee_accounts">
                             <div class="workspace-grantee-bulk-actions">
                                 <span>Disable access only; student and scholarship records are retained.</span>
@@ -1712,21 +1672,18 @@ $audiences = [
                                     <thead>
                                         <tr>
                                             <th><label class="workspace-grantee-select-label"><input type="checkbox" data-select-all-grantees aria-label="Select all active accounts"> Select</label></th>
-                                            <th>Student</th><th>Course</th><th>Year</th><th>Program</th><th>Physical Docs</th><th>Account Status</th><th>Action</th>
+                                            <th>Student</th><th>Course</th><th>Year</th><th>Program</th><th>Physical Docs</th><th>Standing</th><th>Action</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         <?php foreach ($visibleGranteeAccounts as $grantee): ?>
                                             <?php
                                                 $hasAccount = $grantee['account_status'] === 'approved' && $grantee['password_hash'] !== null;
-                                                $isDisabledAccount = $grantee['account_status'] === 'disabled';
-                                                $accountLabel = $isDisabledAccount
-                                                    ? 'Disabled Account'
-                                                    : ($grantee['account_status'] === 'pending'
-                                                        ? 'Pending Approval'
-                                                        : ($grantee['account_status'] === 'rejected'
-                                                            ? 'Registration Rejected'
-                                                            : ($hasAccount ? 'Active Account' : 'Not Registered')));
+                                                $standingClass = $grantee['status_name'] === 'Active'
+                                                    ? 'good'
+                                                    : ($grantee['status_name'] === 'On Leave'
+                                                        ? 'warning'
+                                                        : ($grantee['status_name'] === 'Inactive' ? 'bad' : ''));
                                             ?>
                                             <tr>
                                                 <td><input type="checkbox" name="grantee_ids[]" value="<?= (int)$grantee['grantee_id'] ?>" data-grantee-select aria-label="Select <?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?>" <?= $hasAccount ? '' : 'disabled' ?>></td>
@@ -1735,7 +1692,7 @@ $audiences = [
                                                 <td><?= e($grantee['year_level']) ?></td>
                                                 <td><span class="workspace-program-code"><?= e($grantee['code']) ?></span></td>
                                                 <td><span class="workspace-pill good"><?= (int)$grantee['document_submitted'] ?> / <?= (int)$grantee['document_total'] ?> Verified</span></td>
-                                                <td><span class="workspace-pill <?= $hasAccount ? 'good' : ($isDisabledAccount ? 'bad' : '') ?>"><?= e($accountLabel) ?></span><small><?= e($grantee['status_name']) ?></small></td>
+                                                <td><span class="workspace-pill grantee-standing-pill <?= e($standingClass) ?>"><?= e($grantee['status_name']) ?></span></td>
                                                 <td>
                                                     <div class="workspace-grantee-actions">
                                                         <button class="workspace-button secondary small" type="button" data-open-grantee-account="<?= (int)$grantee['grantee_id'] ?>">Edit Account</button>
@@ -1759,7 +1716,7 @@ $audiences = [
                                 <button class="workspace-modal-close" type="button" data-close-dialog aria-label="Close account editor">×</button>
                             </div>
                             <form method="post" class="workspace-form workspace-modal-body workspace-grantee-form" data-has-account="<?= $hasAccount ? '1' : '0' ?>">
-                                <?= $csrfField ?><input type="hidden" name="return_view" value="grantees"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="return_account_status" value="<?= e($accountStatusFilter) ?>"><input type="hidden" name="action" value="save_grantee_account"><input type="hidden" name="grantee_id" value="<?= (int)$grantee['grantee_id'] ?>">
+                                <?= $csrfField ?><input type="hidden" name="return_view" value="grantees"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="return_standing" value="<?= e($standingFilter) ?>"><input type="hidden" name="action" value="save_grantee_account"><input type="hidden" name="grantee_id" value="<?= (int)$grantee['grantee_id'] ?>">
                                 <div class="workspace-grantee-fields">
                                     <label>First name *<input type="text" name="first_name" value="<?= e($grantee['first_name']) ?>" maxlength="80" required></label>
                                     <label>Last name *<input type="text" name="last_name" value="<?= e($grantee['last_name']) ?>" maxlength="80" required></label>

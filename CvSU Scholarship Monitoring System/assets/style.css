@@ -1705,6 +1705,16 @@ nav.portal-header-nav {
     background: #ffe5e8;
 }
 
+.workspace-pill.warning {
+    color: #9a6700;
+    background: #fff1c2;
+}
+
+.grantee-standing-pill {
+    padding: 6px 10px;
+    font-size: 11px;
+}
+
 .workspace-user-card .workspace-pill {
     grid-column: 1 / -1;
     margin-top: 6px;
@@ -2771,7 +2781,14 @@ nav.workspace-program-filters {
 
 .workspace-grantee-bulk-actions > span {
     color: #64748b;
-    font-size: 10px;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.workspace-grantee-bulk-actions .workspace-button {
+    min-height: 36px;
+    padding: 8px 14px;
+    font-size: 12px;
 }
 
 .workspace-grantee-select-label {
@@ -4098,6 +4115,25 @@ nav.workspace-program-filters {
     min-height: 36px;
     margin: 0;
     padding: 7px 12px;
+}
+
+.workspace-grantee-toolbar .workspace-search-form select {
+    box-sizing: border-box;
+    flex: 0 1 180px;
+    min-width: 150px;
+    min-height: 36px;
+    margin: 0;
+    padding: 7px 9px;
+    border: 1px solid #dce3ed;
+    border-radius: 8px;
+    color: #334155;
+    background: #fff;
+    font: inherit;
+    font-size: 11px;
+}
+
+.workspace-grantee-toolbar .workspace-search-form .workspace-button {
+    font-size: 12px;
 }
 
 .workspace-monitoring-search .workspace-monitoring-term {
