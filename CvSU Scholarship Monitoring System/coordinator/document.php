@@ -26,10 +26,17 @@ if (!is_file($filePath) || !is_readable($filePath)) {
 }
 
 $extension = strtolower(pathinfo($storedName, PATHINFO_EXTENSION));
-header('Content-Type: application/octet-stream');
-header('Content-Disposition: attachment; filename="application-document-' . $documentId . '.' . $extension . '"');
+$contentTypes = [
+    'pdf' => 'application/pdf',
+    'jpg' => 'image/jpeg',
+    'jpeg' => 'image/jpeg',
+    'png' => 'image/png',
+];
+header('Content-Type: ' . $contentTypes[$extension]);
+header('Content-Disposition: inline; filename="application-document-' . $documentId . '.' . $extension . '"');
 header('Content-Length: ' . filesize($filePath));
 header('Cache-Control: private, no-store, max-age=0');
 header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
 readfile($filePath);
 exit;

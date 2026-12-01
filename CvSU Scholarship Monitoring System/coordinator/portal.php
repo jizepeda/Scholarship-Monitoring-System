@@ -169,7 +169,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             db()->beginTransaction();
             try {
                 $stmt = db()->prepare(
-                    "SELECT ast.status_name, s.student_id, s.password_hash, p.program_name
+                    "SELECT ast.status_name, s.student_id, s.first_name, s.last_name, s.gmail,
+                            s.password_hash, p.program_name
                      FROM application a
                      JOIN application_status ast ON ast.application_status_id=a.application_status_id
                      JOIN enrollment e ON e.enrollment_id=a.enrollment_id
@@ -180,10 +181,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([$applicationId]);
                 $application = $stmt->fetch();
                 $stmt = db()->prepare(
-                    'SELECT app_doc_id FROM application_document WHERE application_id=? FOR UPDATE'
+                    'SELECT app_doc_id, requirement_name, submission_status, remark
+                     FROM application_document WHERE application_id=? FOR UPDATE'
                 );
                 $stmt->execute([$applicationId]);
-                $applicationDocumentIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+                $applicationDocumentRecords = $stmt->fetchAll();
+                $existingDocumentsById = [];
+                foreach ($applicationDocumentRecords as $documentRecord) {
+                    $existingDocumentsById[(int)$documentRecord['app_doc_id']] = $documentRecord;
+                }
+                $applicationDocumentIds = array_keys($existingDocumentsById);
                 $submittedDocumentIds = array_keys($documentUpdates);
                 $allDocumentsIncluded = count($applicationDocumentIds) === count($documentUpdates)
                     && !array_diff($applicationDocumentIds, $submittedDocumentIds);
@@ -198,16 +205,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     db()->rollBack();
                     workspace_notice('A grantee account cannot be moved back to incomplete requirements.', 'error');
                 } else {
+                    $correctionNotifications = [];
                     $stmt = db()->prepare(
                         'UPDATE application_document SET submission_status=?, remark=?
                          WHERE app_doc_id=? AND application_id=?'
                     );
                     foreach ($documentUpdates as $documentId => $update) {
+                        $existingDocument = $existingDocumentsById[$documentId];
+                        $newRemark = $update['remark'] !== '' ? $update['remark'] : null;
+                        if (
+                            $application['status_name'] !== 'Rejected'
+                            && $update['status'] === 'Missing'
+                            && (
+                                $existingDocument['submission_status'] !== 'Missing'
+                                || $existingDocument['remark'] !== $newRemark
+                            )
+                        ) {
+                            $correctionNotifications[] = [
+                                'requirement_name' => $existingDocument['requirement_name'],
+                                'remark' => $update['remark'],
+                            ];
+                        }
                         $stmt->execute([
                             $update['status'],
-                            $update['remark'] ?: null,
+                            $newRemark,
                             $documentId,
                             $applicationId
+                        ]);
+                    }
+
+                    if ($correctionNotifications) {
+                        $correctionLines = array_map(
+                            static fn(array $correction): string => $correction['requirement_name']
+                                . ': '
+                                . ($correction['remark'] !== ''
+                                    ? $correction['remark']
+                                    : 'Please upload a clear, correct file.'),
+                            $correctionNotifications
+                        );
+                        $stmt = db()->prepare(
+                            "INSERT INTO announcement
+                             (coordinator_id, title, target_audience, content, recipient_student_id)
+                             VALUES (?, 'Document correction requested', 'Applicant', ?, ?)"
+                        );
+                        $stmt->execute([
+                            user()['id'],
+                            "Please replace the following documents for {$application['program_name']}:\n- "
+                                . implode("\n- ", $correctionLines),
+                            $application['student_id'],
                         ]);
                     }
 
@@ -238,8 +283,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                     }
                     db()->commit();
+                    $gmailNotificationSent = false;
+                    if ($correctionNotifications) {
+                        try {
+                            send_document_correction_email(
+                                (string)$application['gmail'],
+                                trim($application['first_name'] . ' ' . $application['last_name']),
+                                (string)$application['program_name'],
+                                $correctionNotifications
+                            );
+                            $gmailNotificationSent = true;
+                        } catch (GmailNotificationException $exception) {
+                            $previousException = $exception->getPrevious();
+                            error_log(
+                                'Document correction Gmail notification failed: '
+                                . ($previousException ? $previousException->getMessage() : $exception->getMessage())
+                            );
+                        }
+                    }
                     if ($application['status_name'] === 'Rejected') {
                         workspace_notice('Physical requirements saved. The rejected application remains rejected.');
+                    } elseif ($correctionNotifications) {
+                        workspace_notice(
+                            $gmailNotificationSent
+                                ? 'Correction request saved and emailed to the student.'
+                                : 'Correction request saved and shown in the student portal, but Gmail could not be sent. Check the Gmail setup and server log.',
+                            $gmailNotificationSent ? 'success' : 'error'
+                        );
                     } elseif ($allDocumentsSubmitted) {
                         workspace_notice('Physical requirements completed. The application was automatically approved.');
                     } else {
@@ -985,7 +1055,7 @@ $audiences = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=30">
+    <link rel="stylesheet" href="../assets/style.css?v=31">
 </head>
 <body class="workspace-page coordinator-workspace">
 <div class="workspace-shell">
@@ -1233,13 +1303,20 @@ $audiences = [
                                                     </div>
                                                 </div>
                                                 <?php if ($documentHasUpload): ?>
-                                                    <a class="workspace-doc-download" href="document.php?id=<?= (int)$document['app_doc_id'] ?>">Download uploaded file</a>
+                                                    <details class="workspace-doc-preview">
+                                                        <summary>Preview uploaded file</summary>
+                                                        <iframe
+                                                            src="document.php?id=<?= (int)$document['app_doc_id'] ?>#toolbar=0"
+                                                            title="Preview of <?= e($document['requirement_name']) ?>"
+                                                            loading="lazy"
+                                                        ></iframe>
+                                                    </details>
                                                     <?php if ($documentIsMissing): ?><small class="workspace-doc-upload-pending">Uploaded and waiting for review.</small><?php endif; ?>
                                                 <?php else: ?>
                                                     <small class="workspace-doc-upload-missing">No file uploaded.</small>
                                                 <?php endif; ?>
-                                                <label class="workspace-doc-remark" <?= $documentNeedsRemark ? '' : 'hidden' ?>>Reason document is incomplete or incorrect
-                                                    <input name="documents[<?= (int)$document['app_doc_id'] ?>][remark]" maxlength="255" value="<?= e($document['remark'] ?? '') ?>" placeholder="Enter reason">
+                                                <label class="workspace-doc-remark" <?= $documentNeedsRemark ? '' : 'hidden' ?>>Correction note for the student
+                                                    <input name="documents[<?= (int)$document['app_doc_id'] ?>][remark]" maxlength="255" value="<?= e($document['remark'] ?? '') ?>" placeholder="For example: image is blurry; upload a clearer copy">
                                                 </label>
                                             </div>
                                         <?php endforeach; ?>
@@ -1584,7 +1661,7 @@ $audiences = [
             const documentRow = select.closest('.workspace-doc-row');
             const remarkField = documentRow?.querySelector('.workspace-doc-remark');
             const remarkInput = remarkField?.querySelector('input');
-            const hasUpload = Boolean(documentRow?.querySelector('.workspace-doc-download'));
+            const hasUpload = Boolean(documentRow?.querySelector('.workspace-doc-preview'));
             let statusChanged = false;
             const updateDocumentRow = () => {
                 if (remarkField) {

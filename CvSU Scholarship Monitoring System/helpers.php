@@ -68,6 +68,77 @@ function workspace_icon(string $name, string $class = 'workspace-nav-icon'): str
 
     return '<img class="' . e($class) . '" src="../assets/' . e($icons[$name]) . '" alt="" aria-hidden="true">';
 }
+function send_document_correction_email(
+    string $recipientEmail,
+    string $recipientName,
+    string $programName,
+    array $corrections
+): void {
+    $gmailAddress = getenv('CVSU_GMAIL_ADDRESS');
+    $gmailAppPassword = getenv('CVSU_GMAIL_APP_PASSWORD');
+    if (
+        !is_string($gmailAddress)
+        || !filter_var($gmailAddress, FILTER_VALIDATE_EMAIL)
+        || !is_string($gmailAppPassword)
+        || trim($gmailAppPassword) === ''
+    ) {
+        throw new GmailNotificationException('Gmail SMTP settings are not configured.');
+    }
+    if (!filter_var($recipientEmail, FILTER_VALIDATE_EMAIL) || !$corrections) {
+        throw new InvalidArgumentException('A valid recipient and at least one correction are required.');
+    }
+
+    $autoloadPath = __DIR__ . '/vendor/autoload.php';
+    if (!is_file($autoloadPath)) {
+        throw new GmailNotificationException('Email dependencies are not installed.');
+    }
+    require_once $autoloadPath;
+
+    $escape = static fn(string $value): string => htmlspecialchars(
+        $value,
+        ENT_QUOTES | ENT_SUBSTITUTE,
+        'UTF-8'
+    );
+    $htmlCorrections = '';
+    $textCorrections = [];
+    foreach ($corrections as $correction) {
+        $requirementName = is_string($correction['requirement_name'] ?? null)
+            ? $correction['requirement_name']
+            : '';
+        $remark = is_string($correction['remark'] ?? null) ? trim($correction['remark']) : '';
+        $note = $remark !== '' ? $remark : 'Please upload a clear, correct file.';
+        $htmlCorrections .= '<li><strong>' . $escape($requirementName) . '</strong>: ' . $escape($note) . '</li>';
+        $textCorrections[] = '- ' . $requirementName . ': ' . $note;
+    }
+
+    try {
+        $mailer = new \PHPMailer\PHPMailer\PHPMailer(true);
+        $mailer->isSMTP();
+        $mailer->Host = 'smtp.gmail.com';
+        $mailer->SMTPAuth = true;
+        $mailer->Username = $gmailAddress;
+        $mailer->Password = preg_replace('/\s+/', '', $gmailAppPassword);
+        $mailer->SMTPSecure = \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+        $mailer->Port = 587;
+        $mailer->Timeout = 15;
+        $mailer->CharSet = 'UTF-8';
+        $mailer->setFrom($gmailAddress, 'CvSU Bacoor OSAS');
+        $mailer->addAddress($recipientEmail, $recipientName);
+        $mailer->Subject = 'Document correction requested - CvSU Scholarship Portal';
+        $mailer->isHTML(true);
+        $mailer->Body = '<p>Hello ' . $escape($recipientName) . ',</p>'
+            . '<p>OSAS requested a correction to documents for <strong>' . $escape($programName) . '</strong>:</p>'
+            . '<ul>' . $htmlCorrections . '</ul>'
+            . '<p>Sign in to the scholarship portal, open <strong>My Applications</strong>, and replace the flagged files.</p>';
+        $mailer->AltBody = "Hello {$recipientName},\n\n"
+            . "OSAS requested a correction to documents for {$programName}:\n"
+            . implode("\n", $textCorrections)
+            . "\n\nSign in to the scholarship portal, open My Applications, and replace the flagged files.";
+        $mailer->send();
+    } catch (\PHPMailer\PHPMailer\Exception $exception) {
+        throw new GmailNotificationException('Gmail delivery failed.', 0, $exception);
+    }
+}
 function validate_application_document_upload(array $file): array {
     $uploadError = filter_var($file['error'] ?? UPLOAD_ERR_NO_FILE, FILTER_VALIDATE_INT);
     if ($uploadError !== UPLOAD_ERR_OK) {
@@ -134,3 +205,4 @@ function store_application_document_upload(array $upload): string {
 }
 
 class ApplicationDocumentStorageException extends RuntimeException {}
+class GmailNotificationException extends RuntimeException {}

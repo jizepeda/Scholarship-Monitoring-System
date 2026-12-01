@@ -26,10 +26,7 @@ $stmt = db()->prepare(
 );
 $stmt->execute([$documentId, user()['id']]);
 $document = $stmt->fetch();
-$needsCorrection = $document
-    && $document['submission_status'] !== 'Submitted'
-    && (empty($document['document_path']) || !empty($document['remark']));
-if (!$document || $document['application_status'] !== 'Pending' || !$needsCorrection) {
+if (!$document || $document['application_status'] !== 'Pending') {
     workspace_notice('This document is not available for replacement.', 'error');
     redirect($returnPath);
 }
@@ -67,9 +64,7 @@ try {
     $stmt->execute([$documentId, user()['id']]);
     $currentDocument = $stmt->fetch();
     $canReplace = $currentDocument
-        && $currentDocument['application_status'] === 'Pending'
-        && $currentDocument['submission_status'] !== 'Submitted'
-        && (empty($currentDocument['document_path']) || !empty($currentDocument['remark']));
+        && $currentDocument['application_status'] === 'Pending';
     if (!$canReplace) {
         db()->rollBack();
         unlink($storedPath);
@@ -78,8 +73,9 @@ try {
     }
 
     $stmt = db()->prepare(
-        "UPDATE application_document SET document_path=?, remark=NULL
-         WHERE app_doc_id=? AND submission_status='Missing'"
+        "UPDATE application_document
+         SET document_path=?, submission_status='Missing', remark=NULL
+         WHERE app_doc_id=?"
     );
     $stmt->execute([$storedName, $documentId]);
     if ($stmt->rowCount() !== 1) {

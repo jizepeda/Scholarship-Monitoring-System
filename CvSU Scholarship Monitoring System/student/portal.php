@@ -201,7 +201,7 @@ $navigation = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=20">
+    <link rel="stylesheet" href="../assets/style.css?v=21">
 </head>
 <body class="workspace-page student-workspace" data-page="student-portal">
 <div class="workspace-shell">
@@ -418,8 +418,6 @@ $navigation = [
                                             <?php foreach ($applicationDocs as $document): ?>
                                                 <?php
                                                 $documentVerified = $document['submission_status'] === 'Submitted';
-                                                $documentNeedsCorrection = !$documentVerified
-                                                    && (empty($document['document_path']) || !empty($document['remark']));
                                                 ?>
                                                 <section class="workspace-student-document-row">
                                                     <strong><?= e($document['requirement_name']) ?></strong>
@@ -433,17 +431,14 @@ $navigation = [
                                                     <?php if (!empty($document['remark'])): ?>
                                                         <p class="workspace-student-document-remark"><strong>OSAS note:</strong> <?= e($document['remark']) ?></p>
                                                     <?php endif; ?>
-                                                    <?php if (
-                                                        $application['status_name'] === 'Pending'
-                                                        && $documentNeedsCorrection
-                                                    ): ?>
+                                                    <?php if ($application['status_name'] === 'Pending'): ?>
                                                         <form class="workspace-student-reupload-form" method="post" action="replace_document.php" enctype="multipart/form-data">
                                                             <?= $csrfField ?>
                                                             <input type="hidden" name="document_id" value="<?= (int)$document['app_doc_id'] ?>">
-                                                            <label>Upload corrected document
+                                                            <label>Replace document
                                                                 <input type="file" name="document" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required>
                                                             </label>
-                                                            <small>PDF, JPG, or PNG · up to 5 MB</small>
+                                                            <small>Replace a file any time while the application is pending. Replacements return to OSAS review. PDF, JPG, or PNG · up to 5 MB</small>
                                                             <button class="workspace-button small" type="submit">Upload replacement</button>
                                                         </form>
                                                     <?php endif; ?>

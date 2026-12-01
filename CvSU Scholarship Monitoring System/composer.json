@@ -1,0 +1,13 @@
+{
+    "name": "cvsu/scholarship-monitoring-system",
+    "description": "CvSU Scholarship Monitoring System",
+    "type": "project",
+    "require": {
+        "php": ">=8.1",
+        "phpmailer/phpmailer": "^6.10"
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true
+    }
+}

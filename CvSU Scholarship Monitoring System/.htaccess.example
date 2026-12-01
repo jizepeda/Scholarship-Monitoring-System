@@ -1,0 +1,4 @@
+# Copy this file to .htaccess, replace both values, and restart Apache.
+# Use a Google App Password (2-Step Verification must be enabled), not your Gmail password.
+SetEnv CVSU_GMAIL_ADDRESS "your-account@gmail.com"
+SetEnv CVSU_GMAIL_APP_PASSWORD "your-16-character-app-password"
