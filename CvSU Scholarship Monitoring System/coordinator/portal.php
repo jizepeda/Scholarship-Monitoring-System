@@ -1172,7 +1172,7 @@ $audiences = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=34">
+    <link rel="stylesheet" href="../assets/style.css?v=35">
 </head>
 <body class="workspace-page coordinator-workspace">
 <div class="workspace-shell">
@@ -1239,7 +1239,7 @@ $audiences = [
                         <div class="workspace-panel-heading"><h2>Scholarship Programs Status</h2><a href="dashboard.php?view=programs">Manage</a></div>
                         <div class="workspace-program-status-list">
                             <?php foreach ($programs as $program): ?>
-                                <div><span><strong><?= e($program['program_name']) ?> (<?= e($program['code']) ?>)</strong><small><?= e($program['start_date'] ?? 'No start date') ?> to <?= e($program['end_date'] ?? 'No end date') ?></small></span><span class="workspace-pill <?= (int)$program['is_open'] === 1 ? 'good' : '' ?>"><?= (int)$program['is_open'] === 1 ? 'Open' : 'Closed' ?></span></div>
+                                <div><span><strong><?= e($program['program_name']) ?></strong><small><?= e($program['start_date'] ?? 'No start date') ?> to <?= e($program['end_date'] ?? 'No end date') ?></small></span><span class="workspace-pill <?= (int)$program['is_open'] === 1 ? 'good' : '' ?>"><?= (int)$program['is_open'] === 1 ? 'Open' : 'Closed' ?></span></div>
                             <?php endforeach; ?>
                         </div>
                     </article>

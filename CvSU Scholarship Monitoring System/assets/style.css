@@ -2351,6 +2351,7 @@ nav.portal-header-nav {
 
 .workspace-search-form {
     display: flex;
+    align-items: center;
     max-width: 440px;
     gap: 8px;
     margin: 0 0 14px auto;
@@ -2358,6 +2359,11 @@ nav.portal-header-nav {
 
 .workspace-search-form input {
     flex: 1;
+}
+
+.workspace-search-form .workspace-button {
+    align-self: center;
+    margin: 0;
 }
 
 .workspace-actions,
