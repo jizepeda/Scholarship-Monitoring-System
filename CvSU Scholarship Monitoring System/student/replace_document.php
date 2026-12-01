@@ -54,7 +54,7 @@ $storedPath = APPLICATION_UPLOAD_DIR . DIRECTORY_SEPARATOR . $storedName;
 try {
     db()->beginTransaction();
     $stmt = db()->prepare(
-        "SELECT d.document_path, d.submission_status, d.remark, ast.status_name AS application_status
+        "SELECT d.document_path, ast.status_name AS application_status
          FROM application_document d
          JOIN application a ON a.application_id=d.application_id
          JOIN application_status ast ON ast.application_status_id=a.application_status_id
@@ -72,6 +72,7 @@ try {
         redirect($returnPath);
     }
 
+    $oldStoredName = $currentDocument['document_path'];
     $stmt = db()->prepare(
         "UPDATE application_document
          SET document_path=?, submission_status='Missing', remark=NULL
@@ -95,9 +96,9 @@ try {
     throw $exception;
 }
 
-$oldStoredName = $document['document_path'];
 if (
     is_string($oldStoredName)
+    && $oldStoredName !== $storedName
     && preg_match('/\A[a-f0-9]{32}\.(?:pdf|jpe?g|png)\z/', $oldStoredName) === 1
 ) {
     $oldPath = APPLICATION_UPLOAD_DIR . DIRECTORY_SEPARATOR . $oldStoredName;

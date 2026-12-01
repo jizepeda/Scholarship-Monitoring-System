@@ -181,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([$applicationId]);
                 $application = $stmt->fetch();
                 $stmt = db()->prepare(
-                    'SELECT app_doc_id, requirement_name, submission_status, remark
+                    'SELECT app_doc_id, requirement_name, document_path, submission_status, remark
                      FROM application_document WHERE application_id=? FOR UPDATE'
                 );
                 $stmt->execute([$applicationId]);
@@ -194,10 +194,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $submittedDocumentIds = array_keys($documentUpdates);
                 $allDocumentsIncluded = count($applicationDocumentIds) === count($documentUpdates)
                     && !array_diff($applicationDocumentIds, $submittedDocumentIds);
+                $correctionRemarksComplete = true;
+                if ($allDocumentsIncluded) {
+                    foreach ($documentUpdates as $documentId => $update) {
+                        $existingDocument = $existingDocumentsById[$documentId];
+                        if (
+                            $update['status'] === 'Missing'
+                            && !empty($existingDocument['document_path'])
+                            && $update['remark'] === ''
+                        ) {
+                            $correctionRemarksComplete = false;
+                            break;
+                        }
+                    }
+                }
 
                 if (!$application || !$applicationDocumentIds || !$allDocumentsIncluded) {
                     db()->rollBack();
                     workspace_notice('Application or required documents were not found. Reload and try again.', 'error');
+                } elseif (!$correctionRemarksComplete) {
+                    db()->rollBack();
+                    workspace_notice('Add a correction note for every uploaded file marked as needing correction.', 'error');
                 } elseif ($application['password_hash'] !== null && count(array_filter(
                     $documentUpdates,
                     static fn(array $update): bool => $update['status'] === 'Missing'
@@ -1291,7 +1308,7 @@ $audiences = [
                                         <?php foreach ($applicationDocs as $document): ?>
                                             <?php $documentIsMissing = $document['submission_status'] !== 'Submitted'; ?>
                                             <?php $documentHasUpload = !empty($document['document_path']); ?>
-                                            <?php $documentNeedsRemark = $documentIsMissing && (!$documentHasUpload || !empty($document['remark'])); ?>
+                                            <?php $documentNeedsRemark = $documentIsMissing; ?>
                                             <div class="workspace-doc-row <?= $documentIsMissing ? 'is-missing' : 'is-submitted' ?>">
                                                 <div class="workspace-doc-heading">
                                                     <strong><?= e($document['requirement_name']) ?></strong>
@@ -1316,7 +1333,7 @@ $audiences = [
                                                     <small class="workspace-doc-upload-missing">No file uploaded.</small>
                                                 <?php endif; ?>
                                                 <label class="workspace-doc-remark" <?= $documentNeedsRemark ? '' : 'hidden' ?>>Correction note for the student
-                                                    <input name="documents[<?= (int)$document['app_doc_id'] ?>][remark]" maxlength="255" value="<?= e($document['remark'] ?? '') ?>" placeholder="For example: image is blurry; upload a clearer copy">
+                                                    <input name="documents[<?= (int)$document['app_doc_id'] ?>][remark]" maxlength="255" value="<?= e($document['remark'] ?? '') ?>" placeholder="For example: image is blurry; upload a clearer copy" <?= $documentIsMissing && $documentHasUpload ? 'required' : '' ?>>
                                                 </label>
                                             </div>
                                         <?php endforeach; ?>
@@ -1662,20 +1679,18 @@ $audiences = [
             const remarkField = documentRow?.querySelector('.workspace-doc-remark');
             const remarkInput = remarkField?.querySelector('input');
             const hasUpload = Boolean(documentRow?.querySelector('.workspace-doc-preview'));
-            let statusChanged = false;
             const updateDocumentRow = () => {
                 if (remarkField) {
-                    remarkField.hidden = select.value !== 'Missing' || (!statusChanged && !remarkInput?.value);
+                    remarkField.hidden = select.value !== 'Missing';
                 }
                 if (remarkInput) {
-                    remarkInput.required = select.value === 'Missing' && statusChanged && hasUpload;
+                    remarkInput.required = select.value === 'Missing' && hasUpload;
                 }
                 documentRow?.classList.toggle('is-missing', select.value === 'Missing');
                 documentRow?.classList.toggle('is-submitted', select.value === 'Submitted');
                 updateChecklistStatus();
             };
             select.addEventListener('change', () => {
-                statusChanged = true;
                 updateDocumentRow();
             });
             updateDocumentRow();
