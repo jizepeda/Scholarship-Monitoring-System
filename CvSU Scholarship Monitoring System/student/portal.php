@@ -428,10 +428,10 @@ $navigation = [
                                                     <?php else: ?>
                                                         <span class="workspace-student-document-pending">Document needs to be uploaded or corrected</span>
                                                     <?php endif; ?>
-                                                    <?php if (!empty($document['remark'])): ?>
+                                                    <?php if (!$documentVerified && !empty($document['remark'])): ?>
                                                         <p class="workspace-student-document-remark"><strong>OSAS note:</strong> <?= e($document['remark']) ?></p>
                                                     <?php endif; ?>
-                                                    <?php if ($application['status_name'] === 'Pending'): ?>
+                                                    <?php if ($application['status_name'] === 'Pending' && !$documentVerified): ?>
                                                         <form class="workspace-student-reupload-form" method="post" action="replace_document.php" enctype="multipart/form-data">
                                                             <?= $csrfField ?>
                                                             <input type="hidden" name="document_id" value="<?= (int)$document['app_doc_id'] ?>">

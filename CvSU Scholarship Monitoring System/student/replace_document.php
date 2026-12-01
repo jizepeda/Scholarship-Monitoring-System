@@ -30,6 +30,10 @@ if (!$document || $document['application_status'] !== 'Pending') {
     workspace_notice('This document is not available for replacement.', 'error');
     redirect($returnPath);
 }
+if ($document['submission_status'] === 'Submitted') {
+    workspace_notice('Verified documents cannot be replaced.', 'error');
+    redirect($returnPath);
+}
 
 $file = $_FILES['document'] ?? null;
 if (!is_array($file)) {
@@ -54,7 +58,7 @@ $storedPath = APPLICATION_UPLOAD_DIR . DIRECTORY_SEPARATOR . $storedName;
 try {
     db()->beginTransaction();
     $stmt = db()->prepare(
-        "SELECT d.document_path, ast.status_name AS application_status
+        "SELECT d.document_path, d.submission_status, ast.status_name AS application_status
          FROM application_document d
          JOIN application a ON a.application_id=d.application_id
          JOIN application_status ast ON ast.application_status_id=a.application_status_id
@@ -64,11 +68,17 @@ try {
     $stmt->execute([$documentId, user()['id']]);
     $currentDocument = $stmt->fetch();
     $canReplace = $currentDocument
-        && $currentDocument['application_status'] === 'Pending';
+        && $currentDocument['application_status'] === 'Pending'
+        && $currentDocument['submission_status'] !== 'Submitted';
     if (!$canReplace) {
         db()->rollBack();
         unlink($storedPath);
-        workspace_notice('This document is no longer available for replacement.', 'error');
+        workspace_notice(
+            $currentDocument && $currentDocument['submission_status'] === 'Submitted'
+                ? 'This document was verified and can no longer be replaced.'
+                : 'This document is no longer available for replacement.',
+            'error'
+        );
         redirect($returnPath);
     }
 
