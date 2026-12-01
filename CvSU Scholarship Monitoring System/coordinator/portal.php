@@ -426,7 +426,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             workspace_notice('Choose a valid application.', 'error');
         } else {
             $stmt = db()->prepare(
-                "SELECT s.student_id, s.first_name, p.program_name
+                "SELECT s.student_id, s.first_name, s.last_name, s.gmail, p.program_name
                  FROM application a
                  JOIN enrollment e ON e.enrollment_id=a.enrollment_id
                  JOIN student s ON s.student_id=e.student_id
@@ -456,7 +456,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([user()['id'], $message, $applicant['student_id']]);
                 $stmt = db()->prepare('UPDATE application SET office_notified=1 WHERE application_id=?');
                 $stmt->execute([$applicationId]);
-                workspace_notice('An in-portal reminder was sent to ' . $applicant['first_name'] . '.');
+                try {
+                    $delivery = send_announcement_emails(
+                        [[
+                            'gmail' => $applicant['gmail'],
+                            'first_name' => $applicant['first_name'],
+                            'last_name' => $applicant['last_name'],
+                        ]],
+                        'Incomplete scholarship requirements',
+                        $message
+                    );
+                } catch (GmailNotificationException $exception) {
+                    $previousException = $exception->getPrevious();
+                    error_log(
+                        'Incomplete requirements Gmail notification failed: '
+                        . ($previousException ? $previousException->getMessage() : $exception->getMessage())
+                    );
+                    $delivery = ['sent' => 0, 'failed' => 1];
+                }
+                if ($delivery['sent'] !== 1 || $delivery['failed'] > 0) {
+                    error_log('Incomplete requirements Gmail notification was not delivered for application ' . $applicationId . '.');
+                    workspace_notice(
+                        'An in-portal reminder was sent to ' . $applicant['first_name'] . ', but Gmail delivery failed. Check the Gmail setup and server log.',
+                        'error'
+                    );
+                } else {
+                    workspace_notice('An in-portal reminder and Gmail email were sent to ' . $applicant['first_name'] . '.');
+                }
             }
         }
     } elseif ($action === 'save_grantee_account') {
