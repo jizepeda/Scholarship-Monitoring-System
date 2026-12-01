@@ -309,14 +309,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $applicant = $stmt->fetch();
             $stmt = db()->prepare(
                 "SELECT requirement_name FROM application_document
-                 WHERE application_id=? AND submission_status!='Submitted'"
+                 WHERE application_id=? AND submission_status!='Submitted'
+                   AND (document_path IS NULL OR document_path='' OR remark IS NOT NULL)"
             );
             $stmt->execute([$applicationId]);
             $missingNames = $stmt->fetchAll(PDO::FETCH_COLUMN);
             if (!$applicant) {
                 workspace_notice('Application not found.', 'error');
             } elseif (!$missingNames) {
-                workspace_notice('All required documents are already verified.', 'error');
+                workspace_notice('There are no missing or incorrect documents to notify about.', 'error');
             } else {
                 $message = "Please upload these required documents for {$applicant['program_name']}: " . implode('; ', $missingNames);
                 $stmt = db()->prepare(
@@ -696,7 +697,10 @@ $applications = db()->query(
             p.scholarship_program_id, p.code AS program_code, p.program_name,
             p.min_gwa, ast.status_name,
             (SELECT COUNT(*) FROM application_document d WHERE d.application_id=a.application_id) AS document_total,
-            (SELECT COUNT(*) FROM application_document d WHERE d.application_id=a.application_id AND d.submission_status='Submitted') AS document_submitted
+            (SELECT COUNT(*) FROM application_document d WHERE d.application_id=a.application_id AND d.submission_status='Submitted') AS document_submitted,
+            (SELECT COUNT(*) FROM application_document d
+             WHERE d.application_id=a.application_id AND d.submission_status!='Submitted'
+               AND (d.document_path IS NULL OR d.document_path='' OR d.remark IS NOT NULL)) AS document_missing
      FROM application a
      JOIN enrollment e ON e.enrollment_id=a.enrollment_id
      JOIN student s ON s.student_id=e.student_id
@@ -1127,7 +1131,7 @@ $audiences = [
                         <div class="workspace-table-wrap"><table class="workspace-table applicants-table"><thead><tr><th>Applicant</th><th>Course</th><th>Year</th><th>Program</th><th>Date Applied</th><th>Notice Status</th><th>Action</th></tr></thead><tbody>
                             <?php foreach ($visibleApplications as $application): ?>
                                 <tr><td><strong><?= e($application['last_name'] . ', ' . $application['first_name']) ?></strong><small><?= e($application['student_no']) ?></small></td><td><strong><?= e($application['degree_code']) ?></strong><small><?= e($application['degree_name']) ?></small></td><td><?= e($application['year_level']) ?></td><td><span class="workspace-program-code"><?= e($application['program_code']) ?></span></td><td><?= e($application['applied_date']) ?></td><td><span class="workspace-pill <?= (int)$application['office_notified'] === 1 ? 'good' : '' ?>"><?= (int)$application['office_notified'] === 1 ? 'Notified' : 'Not yet notified' ?></span></td><td class="workspace-actions"><a class="workspace-button dark small" href="dashboard.php?view=checklist&amp;application_id=<?= (int)$application['application_id'] ?>">Review</a>
-                                    <?php if ((int)$application['document_submitted'] < (int)$application['document_total']): ?><form method="post"><?= $csrfField ?><input type="hidden" name="return_view" value="applicants"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="action" value="notify_applicant"><input type="hidden" name="application_id" value="<?= (int)$application['application_id'] ?>"><button class="workspace-button secondary small" type="submit">Notify</button></form><?php endif; ?>
+                                    <?php if ((int)$application['document_missing'] > 0): ?><form method="post"><?= $csrfField ?><input type="hidden" name="return_view" value="applicants"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="action" value="notify_applicant"><input type="hidden" name="application_id" value="<?= (int)$application['application_id'] ?>"><button class="workspace-button secondary small" type="submit">Notify</button></form><?php endif; ?>
                                 </td></tr>
                             <?php endforeach; ?>
                         </tbody></table></div>
@@ -1165,17 +1169,17 @@ $audiences = [
                                 <thead><tr><th>Applicant</th><th>Course</th><th>Year</th><th>Program</th><th>Physical Docs</th><th>Status</th><th>Incomplete / Wrong Reason</th><th>Action</th></tr></thead>
                                 <tbody>
                                     <?php foreach ($checklistApplications as $application): ?>
-                                        <?php $missingCount = max(0, (int)$application['document_total'] - (int)$application['document_submitted']); ?>
+                                        <?php $unverifiedCount = max(0, (int)$application['document_total'] - (int)$application['document_submitted']); ?>
                                         <?php $checklistStatus = $checklistStatusForApplication($application); ?>
                                         <tr>
                                             <td><strong><?= e(strtoupper($application['last_name'] . ', ' . $application['first_name'])) ?></strong><small><?= e($application['student_no']) ?></small></td>
                                             <td><strong><?= e($application['degree_code']) ?></strong><small><?= e($application['degree_name']) ?></small></td>
                                             <td><?= e($application['year_level']) ?></td>
                                             <td><span class="workspace-program-code"><?= e($application['program_code']) ?></span></td>
-                                            <td><strong><?= (int)$application['document_submitted'] ?> / <?= (int)$application['document_total'] ?> Passed</strong></td>
+                                            <td><strong><?= (int)$application['document_submitted'] ?> / <?= (int)$application['document_total'] ?> Verified</strong></td>
                                             <td><span class="workspace-pill <?= $checklistStatus === 'Approved' ? 'good' : ($checklistStatus === 'Rejected' ? 'bad' : '') ?>"><?= e($checklistStatus) ?></span></td>
-                                            <td><?php if ($missingCount): ?><button class="workspace-button warning small" type="button" data-open-checklist="<?= (int)$application['application_id'] ?>">View (<?= $missingCount ?> Missing)</button><?php else: ?><span class="workspace-pill good">All Passed</span><?php endif; ?></td>
-                                            <td><button class="workspace-button dark small" type="button" data-open-checklist="<?= (int)$application['application_id'] ?>">Verify Docs &amp; Remarks</button></td>
+                                            <td><?php if ($unverifiedCount): ?><button class="workspace-button warning small" type="button" data-open-checklist="<?= (int)$application['application_id'] ?>">Review (<?= $unverifiedCount ?> unverified)</button><?php else: ?><span class="workspace-pill good">All Verified</span><?php endif; ?></td>
+                                            <td><button class="workspace-button dark small" type="button" data-open-checklist="<?= (int)$application['application_id'] ?>">Review Documents</button></td>
                                         </tr>
                                     <?php endforeach; ?>
                                 </tbody>
@@ -1184,7 +1188,7 @@ $audiences = [
                     <?php endif; ?>
                     <?php foreach ($checklistApplications as $application): ?>
                         <?php $applicationDocs = $documentsByApplication[(int)$application['application_id']] ?? []; ?>
-                        <?php $missingCount = max(0, (int)$application['document_total'] - (int)$application['document_submitted']); ?>
+                        <?php $missingCount = (int)$application['document_missing']; ?>
                         <?php $checklistStatus = $checklistStatusForApplication($application); ?>
                         <dialog class="workspace-modal workspace-checklist-dialog" id="checklist-dialog-<?= (int)$application['application_id'] ?>" aria-labelledby="checklist-title-<?= (int)$application['application_id'] ?>">
                             <div class="workspace-modal-header">

@@ -69,63 +69,30 @@ if (!workspace_csrf_valid()) {
 }
 
 $validatedUploads = [];
-$maxFileSize = 5 * 1024 * 1024;
-$allowedMimeTypes = [
-    'pdf' => 'application/pdf',
-    'jpg' => 'image/jpeg',
-    'jpeg' => 'image/jpeg',
-    'png' => 'image/png',
-];
-
 if ($error === null && $requiredDocuments) {
     $files = $_FILES['documents'] ?? null;
     if (
         !is_array($files)
         || !is_array($files['name'] ?? null)
-        || !is_array($files['type'] ?? null)
         || !is_array($files['tmp_name'] ?? null)
         || !is_array($files['error'] ?? null)
-        || !is_array($files['size'] ?? null)
     ) {
         $error = 'Upload a file for every listed requirement.';
     } else {
-        $finfo = new finfo(FILEINFO_MIME_TYPE);
         foreach ($requiredDocuments as $index => $requirement) {
-            $uploadError = filter_var($files['error'][$index] ?? UPLOAD_ERR_NO_FILE, FILTER_VALIDATE_INT);
-            if ($uploadError !== UPLOAD_ERR_OK) {
-                $error = match ($uploadError) {
-                    UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'A selected document exceeds the server upload limit.',
-                    UPLOAD_ERR_PARTIAL => 'A document upload was interrupted. Please try again.',
-                    UPLOAD_ERR_NO_FILE => 'Upload a file for every listed requirement.',
-                    UPLOAD_ERR_NO_TMP_DIR, UPLOAD_ERR_CANT_WRITE => 'The server could not receive an uploaded document.',
-                    UPLOAD_ERR_EXTENSION => 'A server extension stopped a document upload.',
-                    default => 'A document upload failed. Please try again.'
-                };
+            try {
+                $validatedUploads[] = [
+                    'requirement_name' => $requirement,
+                    'upload' => validate_application_document_upload([
+                        'name' => $files['name'][$index] ?? null,
+                        'tmp_name' => $files['tmp_name'][$index] ?? null,
+                        'error' => $files['error'][$index] ?? UPLOAD_ERR_NO_FILE,
+                    ]),
+                ];
+            } catch (InvalidArgumentException $exception) {
+                $error = $exception->getMessage();
                 break;
             }
-
-            $fileName = is_string($files['name'][$index] ?? null) ? $files['name'][$index] : '';
-            $temporaryPath = is_string($files['tmp_name'][$index] ?? null) ? $files['tmp_name'][$index] : '';
-            $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
-            $fileSize = is_file($temporaryPath) ? filesize($temporaryPath) : false;
-            $actualMimeType = is_uploaded_file($temporaryPath) ? $finfo->file($temporaryPath) : false;
-
-            if (
-                !isset($allowedMimeTypes[$extension])
-                || $actualMimeType !== $allowedMimeTypes[$extension]
-                || $fileSize === false
-                || $fileSize < 1
-                || $fileSize > $maxFileSize
-            ) {
-                $error = 'Each document must be a valid PDF, JPG, or PNG file no larger than 5 MB.';
-                break;
-            }
-
-            $validatedUploads[] = [
-                'requirement_name' => $requirement,
-                'temporary_path' => $temporaryPath,
-                'extension' => $extension,
-            ];
         }
     }
 }
@@ -144,15 +111,6 @@ if ($error === null) {
 
 if ($error !== null) {
     workspace_notice($error, 'error');
-    redirect($returnPath);
-}
-
-if ($validatedUploads && !is_dir(APPLICATION_UPLOAD_DIR) && !mkdir(APPLICATION_UPLOAD_DIR, 0750, true) && !is_dir(APPLICATION_UPLOAD_DIR)) {
-    workspace_notice('Document storage is unavailable. Please contact the scholarship coordinator.', 'error');
-    redirect($returnPath);
-}
-if ($validatedUploads && !is_writable(APPLICATION_UPLOAD_DIR)) {
-    workspace_notice('Document storage is unavailable. Please contact the scholarship coordinator.', 'error');
     redirect($returnPath);
 }
 
@@ -198,12 +156,13 @@ try {
          VALUES (?, ?, ?, 'Missing')"
     );
     foreach ($validatedUploads as $upload) {
-        $storedName = bin2hex(random_bytes(16)) . '.' . $upload['extension'];
-        $storedPath = APPLICATION_UPLOAD_DIR . DIRECTORY_SEPARATOR . $storedName;
-        if (!move_uploaded_file($upload['temporary_path'], $storedPath)) {
+        try {
+            $storedName = store_application_document_upload($upload['upload']);
+        } catch (ApplicationDocumentStorageException $exception) {
             $storageError = true;
-            throw new RuntimeException('The server could not store an uploaded document.');
+            throw $exception;
         }
+        $storedPath = APPLICATION_UPLOAD_DIR . DIRECTORY_SEPARATOR . $storedName;
         $movedFiles[] = $storedPath;
         $documentStmt->execute([$applicationId, $upload['requirement_name'], $storedName]);
     }
@@ -234,7 +193,7 @@ try {
             unlink($movedFile);
         }
     }
-    if ($storageError) {
+    if ($storageError || $exception instanceof ApplicationDocumentStorageException) {
         workspace_notice('A document could not be saved. No application was submitted. Please try again.', 'error');
         redirect($returnPath);
     }

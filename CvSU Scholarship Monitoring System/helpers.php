@@ -44,3 +44,69 @@ function status_id(string $name): int {
     }
     return (int)$id;
 }
+function validate_application_document_upload(array $file): array {
+    $uploadError = filter_var($file['error'] ?? UPLOAD_ERR_NO_FILE, FILTER_VALIDATE_INT);
+    if ($uploadError !== UPLOAD_ERR_OK) {
+        $messages = [
+            UPLOAD_ERR_INI_SIZE => 'A selected document exceeds the server upload limit.',
+            UPLOAD_ERR_FORM_SIZE => 'A selected document exceeds the allowed size.',
+            UPLOAD_ERR_PARTIAL => 'A document upload was interrupted. Please try again.',
+            UPLOAD_ERR_NO_FILE => 'Upload a file for every listed requirement.',
+            UPLOAD_ERR_NO_TMP_DIR => 'The server upload directory is unavailable.',
+            UPLOAD_ERR_CANT_WRITE => 'The server could not receive an uploaded document.',
+            UPLOAD_ERR_EXTENSION => 'A server extension stopped a document upload.',
+        ];
+        throw new InvalidArgumentException($messages[$uploadError] ?? 'A document upload failed. Please try again.');
+    }
+
+    $fileName = is_string($file['name'] ?? null) ? $file['name'] : '';
+    $temporaryPath = is_string($file['tmp_name'] ?? null) ? $file['tmp_name'] : '';
+    $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+    $allowedMimeTypes = [
+        'pdf' => 'application/pdf',
+        'jpg' => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+        'png' => 'image/png',
+    ];
+    $fileSize = is_file($temporaryPath) ? filesize($temporaryPath) : false;
+    $actualMimeType = is_uploaded_file($temporaryPath)
+        ? (new finfo(FILEINFO_MIME_TYPE))->file($temporaryPath)
+        : false;
+
+    if (
+        !isset($allowedMimeTypes[$extension])
+        || $actualMimeType !== $allowedMimeTypes[$extension]
+        || $fileSize === false
+        || $fileSize < 1
+        || $fileSize > 5 * 1024 * 1024
+    ) {
+        throw new InvalidArgumentException('Each document must be a valid PDF, JPG, or PNG file no larger than 5 MB.');
+    }
+
+    return ['temporary_path' => $temporaryPath, 'extension' => $extension];
+}
+function store_application_document_upload(array $upload): string {
+    if (
+        !is_dir(APPLICATION_UPLOAD_DIR)
+        && !mkdir(APPLICATION_UPLOAD_DIR, 0750, true)
+        && !is_dir(APPLICATION_UPLOAD_DIR)
+    ) {
+        throw new ApplicationDocumentStorageException('Document storage is unavailable.');
+    }
+    if (!is_writable(APPLICATION_UPLOAD_DIR)) {
+        throw new ApplicationDocumentStorageException('Document storage is unavailable.');
+    }
+
+    $extension = $upload['extension'] ?? '';
+    if (!is_string($extension) || !in_array($extension, ['pdf', 'jpg', 'jpeg', 'png'], true)) {
+        throw new InvalidArgumentException('The document upload is invalid.');
+    }
+    $storedName = bin2hex(random_bytes(16)) . '.' . $extension;
+    $storedPath = APPLICATION_UPLOAD_DIR . DIRECTORY_SEPARATOR . $storedName;
+    if (!move_uploaded_file((string)($upload['temporary_path'] ?? ''), $storedPath)) {
+        throw new ApplicationDocumentStorageException('The server could not store an uploaded document.');
+    }
+    return $storedName;
+}
+
+class ApplicationDocumentStorageException extends RuntimeException {}
