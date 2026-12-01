@@ -4119,7 +4119,7 @@ nav.workspace-program-filters {
 
 .workspace-grantee-toolbar .workspace-search-form select {
     box-sizing: border-box;
-    flex: 0 1 180px;
+    flex: 1 1 180px;
     min-width: 150px;
     min-height: 36px;
     margin: 0;
