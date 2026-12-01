@@ -2,20 +2,23 @@
 require_once __DIR__ . '/../helpers.php';
 require_role('coordinator');
 
-$views = ['overview', 'programs', 'applicants', 'checklist', 'grantees', 'monitoring', 'loa', 'announcements'];
-$view = is_string($_GET['view'] ?? null) && in_array($_GET['view'], $views, true)
-    ? $_GET['view']
-    : 'overview';
+$views = ['overview', 'programs', 'applicants', 'checklist', 'grantees', 'loa', 'announcements'];
+$requestedView = is_string($_GET['view'] ?? null) ? $_GET['view'] : 'overview';
+$view = $requestedView === 'monitoring' ? 'grantees' : $requestedView;
+$view = in_array($view, $views, true) ? $view : 'overview';
 $returnView = static function (): string {
     $candidate = is_string($_POST['return_view'] ?? null) ? $_POST['return_view'] : 'overview';
-    return in_array($candidate, ['overview', 'programs', 'applicants', 'checklist', 'grantees', 'monitoring', 'loa', 'announcements'], true)
+    if ($candidate === 'monitoring') {
+        return 'grantees';
+    }
+    return in_array($candidate, ['overview', 'programs', 'applicants', 'checklist', 'grantees', 'loa', 'announcements'], true)
         ? $candidate
         : 'overview';
 };
 $finishPost = static function (string $destination): never {
     $url = 'dashboard.php?view=' . rawurlencode($destination);
     $returnParams = [];
-    if (in_array($destination, ['applicants', 'checklist', 'grantees', 'monitoring'], true)) {
+    if (in_array($destination, ['applicants', 'checklist', 'grantees'], true)) {
         $program = is_string($_POST['return_program'] ?? null) ? trim($_POST['return_program']) : '';
         $query = is_string($_POST['return_q'] ?? null) ? trim($_POST['return_q']) : '';
         if ($program !== '' && preg_match('/^[A-Za-z0-9_-]{1,20}$/', $program)) {
@@ -31,6 +34,10 @@ $finishPost = static function (string $destination): never {
             if (in_array($standing, ['ALL', 'Active', 'On Leave', 'Inactive'], true)) {
                 $returnParams['standing'] = $standing;
             }
+            $term = is_string($_POST['return_term'] ?? null) ? trim($_POST['return_term']) : '';
+            if ($term === 'NONE' || ($term !== '' && preg_match('/^\d{1,10}$/', $term))) {
+                $returnParams['monitoring_term'] = $term;
+            }
         }
         if ($destination === 'checklist') {
             $applicationId = filter_var($_POST['return_application_id'] ?? null, FILTER_VALIDATE_INT);
@@ -43,11 +50,6 @@ $finishPost = static function (string $destination): never {
                 }
                 if (in_array($appStatus, ['ALL', 'Pending', 'Approved', 'Rejected'], true)) {
                     $returnParams['app_status'] = $appStatus;
-                }
-            } elseif ($destination === 'monitoring') {
-                $term = is_string($_POST['return_term'] ?? null) ? trim($_POST['return_term']) : '';
-                if ($term === 'ALL' || ($term !== '' && preg_match('/^\d{1,10}$/', $term))) {
-                    $returnParams['monitoring_term'] = $term;
                 }
             }
         }
@@ -1108,53 +1110,6 @@ $monitoringRecords = db()->query(
      WHERE ast.status_name='Approved'
      ORDER BY mr.monitoring_id DESC"
 )->fetchAll();
-$monitoringEntriesByTerm = [];
-foreach ($monitoringRecords as $record) {
-    $key = (int)$record['grantee_id'] . ':' . (int)$record['term_id'];
-    if (!isset($monitoringEntriesByTerm[$key])) {
-        $monitoringEntriesByTerm[$key] = $record;
-    }
-}
-$monitoringEntries = array_values($monitoringEntriesByTerm);
-if ($activeTerm && $activeTermId) {
-    foreach ($grantees as $grantee) {
-        $key = (int)$grantee['grantee_id'] . ':' . $activeTermId;
-        if (isset($monitoringEntriesByTerm[$key])) {
-            continue;
-        }
-        $monitoringEntries[] = [
-            'monitoring_id' => null,
-            'grantee_id' => (int)$grantee['grantee_id'],
-            'term_id' => $activeTermId,
-            'is_attending' => 1,
-            'custom_remark' => null,
-            'removal_reason_id' => null,
-            'compliance_status' => null,
-            'school_year' => $activeTerm['school_year'],
-            'semester' => $activeTerm['semester'],
-            'code' => $grantee['code'],
-            'student_no' => $grantee['student_no'],
-            'first_name' => $grantee['first_name'],
-            'last_name' => $grantee['last_name'],
-            'degree_code' => $grantee['degree_code'],
-            'degree_name' => $grantee['degree_name'],
-            'year_level' => $grantee['year_level'],
-            'grantee_status' => $grantee['status_name']
-        ];
-    }
-}
-usort($monitoringEntries, static function (array $left, array $right): int {
-    $termOrder = (int)$right['term_id'] <=> (int)$left['term_id'];
-    if ($termOrder !== 0) {
-        return $termOrder;
-    }
-    $programOrder = strcmp($left['code'], $right['code']);
-    if ($programOrder !== 0) {
-        return $programOrder;
-    }
-    return strcasecmp($left['last_name'], $right['last_name'])
-        ?: strcasecmp($left['first_name'], $right['first_name']);
-});
 $leaveRequests = db()->query(
     "SELECT l.loa_id, l.grantee_id, l.date_filed, l.reason_category, l.reason, l.loa_status,
             t.school_year, t.semester, s.first_name, s.last_name, s.student_no, s.gmail, p.code
@@ -1197,6 +1152,62 @@ $standingFilter = is_string($_GET['standing'] ?? null)
 if (!array_key_exists($standingFilter, $standingOptions)) {
     $standingFilter = 'ALL';
 }
+$defaultMonitoringTermId = $activeTermId ?? (isset($terms[0]) ? (int)$terms[0]['term_id'] : null);
+$monitoringTermFilter = is_string($_GET['monitoring_term'] ?? null)
+    ? trim($_GET['monitoring_term'])
+    : ($defaultMonitoringTermId === null ? 'NONE' : (string)$defaultMonitoringTermId);
+if (
+    $monitoringTermFilter === 'ALL'
+    || ($monitoringTermFilter !== 'NONE'
+        && !in_array((int)$monitoringTermFilter, array_map(static fn(array $term): int => (int)$term['term_id'], $terms), true))
+) {
+    $monitoringTermFilter = $defaultMonitoringTermId === null ? 'NONE' : (string)$defaultMonitoringTermId;
+} elseif ($monitoringTermFilter !== 'NONE') {
+    $monitoringTermFilter = (string)(int)$monitoringTermFilter;
+}
+$selectedMonitoringTerm = null;
+foreach ($terms as $term) {
+    if ((string)(int)$term['term_id'] === $monitoringTermFilter) {
+        $selectedMonitoringTerm = $term;
+        break;
+    }
+}
+$monitoringEntriesByGrantee = [];
+if ($selectedMonitoringTerm !== null) {
+    $selectedTermId = (int)$selectedMonitoringTerm['term_id'];
+    foreach ($monitoringRecords as $record) {
+        if ((int)$record['term_id'] === $selectedTermId) {
+            $granteeId = (int)$record['grantee_id'];
+            if (!isset($monitoringEntriesByGrantee[$granteeId])) {
+                $monitoringEntriesByGrantee[$granteeId] = $record;
+            }
+        }
+    }
+    foreach ($grantees as $grantee) {
+        $granteeId = (int)$grantee['grantee_id'];
+        if (!isset($monitoringEntriesByGrantee[$granteeId])) {
+            $monitoringEntriesByGrantee[$granteeId] = [
+                'monitoring_id' => null,
+                'grantee_id' => $granteeId,
+                'term_id' => $selectedTermId,
+                'is_attending' => 1,
+                'custom_remark' => null,
+                'removal_reason_id' => null,
+                'compliance_status' => null,
+                'school_year' => $selectedMonitoringTerm['school_year'],
+                'semester' => $selectedMonitoringTerm['semester'],
+                'code' => $grantee['code'],
+                'student_no' => $grantee['student_no'],
+                'first_name' => $grantee['first_name'],
+                'last_name' => $grantee['last_name'],
+                'degree_code' => $grantee['degree_code'],
+                'degree_name' => $grantee['degree_name'],
+                'year_level' => $grantee['year_level'],
+                'grantee_status' => $grantee['status_name']
+            ];
+        }
+    }
+}
 $visibleApplications = array_values(array_filter($applications, static function (array $application) use ($search, $programFilter): bool {
     if ($programFilter !== 'ALL' && $application['program_code'] !== $programFilter) {
         return false;
@@ -1213,7 +1224,7 @@ $eligibleGrantees = array_values(array_filter($grantees, static function (array 
         && (int)$grantee['document_total'] > 0
         && (int)$grantee['document_total'] === (int)$grantee['document_submitted'];
 }));
-$visibleGranteeAccounts = array_values(array_filter($eligibleGrantees, static function (array $grantee) use ($search, $programFilter, $standingFilter): bool {
+$visibleGranteeAccounts = array_values(array_filter($grantees, static function (array $grantee) use ($search, $programFilter, $standingFilter): bool {
     if ($programFilter !== 'ALL' && $grantee['code'] !== $programFilter) {
         return false;
     }
@@ -1225,30 +1236,6 @@ $visibleGranteeAccounts = array_values(array_filter($eligibleGrantees, static fu
     }
     $searchable = $grantee['first_name'] . ' ' . $grantee['last_name'] . ' '
         . $grantee['student_no'] . ' ' . $grantee['gmail'] . ' ' . $grantee['code'];
-    return stripos($searchable, $search) !== false;
-}));
-$monitoringTermFilter = is_string($_GET['monitoring_term'] ?? null) ? trim($_GET['monitoring_term']) : 'ALL';
-if (
-    $monitoringTermFilter !== 'ALL'
-    && !in_array((int)$monitoringTermFilter, array_map(static fn(array $term): int => (int)$term['term_id'], $terms), true)
-) {
-    $monitoringTermFilter = 'ALL';
-} elseif ($monitoringTermFilter !== 'ALL') {
-    $monitoringTermFilter = (string)(int)$monitoringTermFilter;
-}
-$visibleMonitoringEntries = array_values(array_filter($monitoringEntries, static function (array $entry) use ($programFilter, $monitoringTermFilter, $search): bool {
-    if ($programFilter !== 'ALL' && $entry['code'] !== $programFilter) {
-        return false;
-    }
-    if ($monitoringTermFilter !== 'ALL' && (int)$entry['term_id'] !== (int)$monitoringTermFilter) {
-        return false;
-    }
-    if ($search === '') {
-        return true;
-    }
-    $searchable = $entry['first_name'] . ' ' . $entry['last_name'] . ' '
-        . $entry['student_no'] . ' ' . $entry['code'] . ' ' . $entry['degree_code'] . ' '
-        . $entry['degree_name'] . ' ' . $entry['year_level'] . ' ' . $entry['school_year'] . ' ' . $entry['semester'];
     return stripos($searchable, $search) !== false;
 }));
 $announcementSearch = is_string($_GET['announcement_q'] ?? null) ? trim($_GET['announcement_q']) : '';
@@ -1309,8 +1296,7 @@ $navigation = [
     'programs' => ['Scholarship Programs', 'programs'],
     'applicants' => ['Online Applicants', 'applicants'],
     'checklist' => ['Physical Checklist', 'checklist'],
-    'grantees' => ['Grantee Accounts', 'medal'],
-    'monitoring' => ['Grantee Monitoring', 'monitoring'],
+    'grantees' => ['Grantee Management', 'medal'],
     'loa' => ['LOA Filings', 'loa'],
     'announcements' => ['Announcements', 'announcements'],
 ];
@@ -1332,7 +1318,7 @@ $audiences = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=44">
+    <link rel="stylesheet" href="../assets/style.css?v=45">
 </head>
 <body class="workspace-page coordinator-workspace">
 <div class="workspace-shell">
