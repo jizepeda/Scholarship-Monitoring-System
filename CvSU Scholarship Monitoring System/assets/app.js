@@ -20,7 +20,7 @@ if (document.body.dataset.page === 'login') {
         },
         coordinator: {
             title: 'Coordinator Login',
-            subtitle: 'Review student applications, verify physical documents, and manage scholar accounts.',
+            subtitle: 'Review student applications, verify uploaded documents, and manage scholar accounts.',
             label: 'Username',
             placeholder: 'Enter your username',
             submit: 'Sign In'

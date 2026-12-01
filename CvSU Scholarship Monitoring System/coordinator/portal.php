@@ -1208,6 +1208,8 @@ $audiences = [
                                         <?= $csrfField ?><input type="hidden" name="return_view" value="checklist"><input type="hidden" name="return_application_id" value="<?= (int)$application['application_id'] ?>"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="return_app_status" value="<?= e($checklistAppStatus) ?>"><input type="hidden" name="action" value="save_checklist"><input type="hidden" name="application_id" value="<?= (int)$application['application_id'] ?>">
                                         <?php foreach ($applicationDocs as $document): ?>
                                             <?php $documentIsMissing = $document['submission_status'] !== 'Submitted'; ?>
+                                            <?php $documentHasUpload = !empty($document['document_path']); ?>
+                                            <?php $documentNeedsRemark = $documentIsMissing && (!$documentHasUpload || !empty($document['remark'])); ?>
                                             <div class="workspace-doc-row <?= $documentIsMissing ? 'is-missing' : 'is-submitted' ?>">
                                                 <div class="workspace-doc-heading">
                                                     <strong><?= e($document['requirement_name']) ?></strong>
@@ -1218,13 +1220,13 @@ $audiences = [
                                                         </select>
                                                     </div>
                                                 </div>
-                                                <?php if (!empty($document['document_path'])): ?>
+                                                <?php if ($documentHasUpload): ?>
                                                     <a class="workspace-doc-download" href="document.php?id=<?= (int)$document['app_doc_id'] ?>">Download uploaded file</a>
                                                     <?php if ($documentIsMissing): ?><small class="workspace-doc-upload-pending">Uploaded and waiting for review.</small><?php endif; ?>
                                                 <?php else: ?>
                                                     <small class="workspace-doc-upload-missing">No file uploaded.</small>
                                                 <?php endif; ?>
-                                                <label class="workspace-doc-remark" <?= $documentIsMissing ? '' : 'hidden' ?>>Reason document is incomplete or incorrect
+                                                <label class="workspace-doc-remark" <?= $documentNeedsRemark ? '' : 'hidden' ?>>Reason document is incomplete or incorrect
                                                     <input name="documents[<?= (int)$document['app_doc_id'] ?>][remark]" maxlength="255" value="<?= e($document['remark'] ?? '') ?>" placeholder="Enter reason">
                                                 </label>
                                             </div>

@@ -116,7 +116,7 @@ $importantRules = $selectedProgram && $selectedProgram['important_rules_text']
         <section class="portal-section">
             <div class="section-title">
                 <h1>Available Scholarship Programs</h1>
-                <p>Select a scholarship program to view its application process, physical requirements, and eligibility information.</p>
+                <p>Select a scholarship program to view its application process, required documents, and eligibility information.</p>
             </div>
 
             <?php if (!$programs): ?>

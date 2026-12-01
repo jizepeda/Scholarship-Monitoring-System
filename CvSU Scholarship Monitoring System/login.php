@@ -80,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="login-form">
             <p class="eyebrow">Student / Staff Portal</p>
             <h1 id="loginTitle"><?= $selectedRole === 'coordinator' ? 'Coordinator Login' : 'Student Login' ?></h1>
-            <p class="login-subtitle" id="loginSubtitle"><?= $selectedRole === 'coordinator' ? 'Review student applications, verify physical documents, and manage scholar accounts.' : 'Sign in to apply for scholarships and track your portal updates.' ?></p>
+            <p class="login-subtitle" id="loginSubtitle"><?= $selectedRole === 'coordinator' ? 'Review student applications, verify uploaded documents, and manage scholar accounts.' : 'Sign in to apply for scholarships and track your portal updates.' ?></p>
 
             <?php if ($error): ?>
                 <p class="form-message error" role="alert"><?= e($error) ?></p>
@@ -124,6 +124,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     </section>
 </main>
-<script src="assets/app.js?v=6" defer></script>
+<script src="assets/app.js?v=7" defer></script>
 </body>
 </html>
