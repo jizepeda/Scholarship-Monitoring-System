@@ -194,7 +194,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 $stmt = db()->prepare(
                     "SELECT ast.status_name, s.student_id, s.first_name, s.last_name, s.gmail,
-                            s.password_hash, p.program_name
+                            EXISTS (
+                                SELECT 1 FROM grantee g WHERE g.application_id=a.application_id
+                            ) AS is_grantee,
+                            p.program_name
                      FROM application a
                      JOIN application_status ast ON ast.application_status_id=a.application_status_id
                      JOIN enrollment e ON e.enrollment_id=a.enrollment_id
@@ -232,6 +235,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                     }
                 }
+                $reopensVerifiedGranteeDocument = false;
+                if ($allDocumentsIncluded && !empty($application['is_grantee'])) {
+                    foreach ($documentUpdates as $documentId => $update) {
+                        if (
+                            $update['status'] === 'Missing'
+                            && $existingDocumentsById[$documentId]['submission_status'] === 'Submitted'
+                        ) {
+                            $reopensVerifiedGranteeDocument = true;
+                            break;
+                        }
+                    }
+                }
 
                 if (!$application || !$applicationDocumentIds || !$allDocumentsIncluded) {
                     db()->rollBack();
@@ -239,10 +254,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } elseif (!$correctionRemarksComplete) {
                     db()->rollBack();
                     workspace_notice('Add a correction note for every uploaded file marked as needing correction.', 'error');
-                } elseif ($application['password_hash'] !== null && count(array_filter(
-                    $documentUpdates,
-                    static fn(array $update): bool => $update['status'] === 'Missing'
-                )) > 0) {
+                } elseif ($reopensVerifiedGranteeDocument) {
                     db()->rollBack();
                     workspace_notice('A grantee account cannot be moved back to incomplete requirements.', 'error');
                 } else {
