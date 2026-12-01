@@ -1989,6 +1989,12 @@ nav.portal-header-nav {
     gap: 12px;
 }
 
+.workspace-announcement-search {
+    width: min(440px, 100%);
+    max-width: none;
+    margin: 0 0 14px;
+}
+
 .workspace-announcement {
     padding: 14px 16px;
     border: 1px solid #e8edf5;
@@ -3542,6 +3548,10 @@ nav.workspace-program-filters {
 }
 
 .workspace-announcement-more summary .workspace-announcement-excerpt {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     margin-bottom: 7px;
     color: #64748b;
     font-weight: 400;

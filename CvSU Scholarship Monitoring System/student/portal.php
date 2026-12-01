@@ -7,6 +7,10 @@ $views = ['overview', 'programs', 'applications', 'loa', 'announcements', 'profi
 $view = is_string($_GET['view'] ?? null) && in_array($_GET['view'], $views, true)
     ? $_GET['view']
     : 'overview';
+$announcementSearch = $view === 'announcements' && is_string($_GET['q'] ?? null)
+    ? trim($_GET['q'])
+    : '';
+$announcementSearchPattern = '%' . $announcementSearch . '%';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!workspace_csrf_valid()) {
@@ -136,9 +140,18 @@ $stmt = db()->prepare(
                WHERE e.student_id=? AND an.target_audience LIKE CONCAT('%', p.code, '%')
            )
        )
+       AND (? = '' OR an.title LIKE ? OR an.content LIKE ?)
      ORDER BY an.date_posted DESC"
 );
-$stmt->execute([$studentId, $studentId, $studentId, $studentId]);
+$stmt->execute([
+    $studentId,
+    $studentId,
+    $studentId,
+    $studentId,
+    $announcementSearch,
+    $announcementSearchPattern,
+    $announcementSearchPattern,
+]);
 $announcements = $stmt->fetchAll();
 
 $stmt = db()->prepare(
@@ -201,7 +214,7 @@ $navigation = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=23">
+    <link rel="stylesheet" href="../assets/style.css?v=25">
 </head>
 <body class="workspace-page student-workspace" data-page="student-portal">
 <div class="workspace-shell">
@@ -256,9 +269,22 @@ $navigation = [
                     <?php if (!$announcements): ?><p class="workspace-empty">No announcements yet.</p><?php else: ?>
                         <div class="workspace-announcement-list">
                             <?php foreach (array_slice($announcements, 0, 3) as $item): ?>
+                                <?php $announcementIsLong = strlen($item['content']) > 180; ?>
                                 <article class="workspace-announcement">
                                     <div class="workspace-announcement-meta"><span class="workspace-pill"><?= e($item['target_audience']) ?></span><time><?= e(date('F j, Y', strtotime($item['date_posted']))) ?></time></div>
-                                    <h3><?= e($item['title']) ?></h3><p><?= nl2br(e($item['content'])) ?></p>
+                                    <h3><?= e($item['title']) ?></h3>
+                                    <?php if ($announcementIsLong): ?>
+                                        <details class="workspace-announcement-more">
+                                            <summary>
+                                                <span class="workspace-announcement-excerpt"><?= nl2br(e($item['content'])) ?></span>
+                                                <span class="workspace-announcement-read-more">Read more</span>
+                                                <span class="workspace-announcement-read-less">Show less</span>
+                                            </summary>
+                                            <p><?= nl2br(e($item['content'])) ?></p>
+                                        </details>
+                                    <?php else: ?>
+                                        <p><?= nl2br(e($item['content'])) ?></p>
+                                    <?php endif; ?>
                                 </article>
                             <?php endforeach; ?>
                         </div>
@@ -498,10 +524,36 @@ $navigation = [
             <?php elseif ($view === 'announcements'): ?>
                 <div class="workspace-page-heading"><div><h1>OSAS Announcements</h1><p>Official scholarship schedules, requirements, and compliance notices.</p></div></div>
                 <section class="workspace-panel">
-                    <?php if (!$announcements): ?><p class="workspace-empty">No announcements have been posted.</p><?php else: ?>
+                    <form method="get" class="workspace-search-form workspace-announcement-search">
+                        <input type="hidden" name="view" value="announcements">
+                        <input type="search" name="q" value="<?= e($announcementSearch) ?>" aria-label="Search announcements" placeholder="Search announcements...">
+                        <button class="workspace-button secondary" type="submit">Search</button>
+                        <?php if ($announcementSearch !== ''): ?>
+                            <a class="workspace-button secondary small" href="dashboard.php?view=announcements">Clear</a>
+                        <?php endif; ?>
+                    </form>
+                    <?php if (!$announcements): ?>
+                        <p class="workspace-empty"><?= $announcementSearch !== '' ? 'No announcements match your search.' : 'No announcements have been posted.' ?></p>
+                    <?php else: ?>
                         <div class="workspace-announcement-list">
                             <?php foreach ($announcements as $item): ?>
-                                <article class="workspace-announcement"><div class="workspace-announcement-meta"><span class="workspace-pill"><?= e($item['target_audience']) ?></span><time><?= e(date('F j, Y', strtotime($item['date_posted']))) ?></time></div><h3><?= e($item['title']) ?></h3><p><?= nl2br(e($item['content'])) ?></p></article>
+                                <?php $announcementIsLong = strlen($item['content']) > 180; ?>
+                                <article class="workspace-announcement">
+                                    <div class="workspace-announcement-meta"><span class="workspace-pill"><?= e($item['target_audience']) ?></span><time><?= e(date('F j, Y', strtotime($item['date_posted']))) ?></time></div>
+                                    <h3><?= e($item['title']) ?></h3>
+                                    <?php if ($announcementIsLong): ?>
+                                        <details class="workspace-announcement-more">
+                                            <summary>
+                                                <span class="workspace-announcement-excerpt"><?= nl2br(e($item['content'])) ?></span>
+                                                <span class="workspace-announcement-read-more">Read more</span>
+                                                <span class="workspace-announcement-read-less">Show less</span>
+                                            </summary>
+                                            <p><?= nl2br(e($item['content'])) ?></p>
+                                        </details>
+                                    <?php else: ?>
+                                        <p><?= nl2br(e($item['content'])) ?></p>
+                                    <?php endif; ?>
+                                </article>
                             <?php endforeach; ?>
                         </div>
                     <?php endif; ?>
