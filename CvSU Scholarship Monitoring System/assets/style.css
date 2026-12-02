@@ -2864,6 +2864,17 @@ nav.workspace-program-filters {
     text-align: right;
 }
 
+.grantee-accounts-table th:first-child,
+.grantee-accounts-table td:first-child {
+    text-align: center;
+}
+
+.grantee-accounts-table .workspace-grantee-select-label {
+    flex-direction: column;
+    gap: 4px;
+    justify-content: center;
+}
+
 .grantee-accounts-table .workspace-grantee-select-label {
     white-space: nowrap;
 }

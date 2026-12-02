@@ -1314,7 +1314,7 @@ $audiences = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=46">
+    <link rel="stylesheet" href="../assets/style.css?v=47">
 </head>
 <body class="workspace-page coordinator-workspace">
 <div class="workspace-shell">
@@ -1660,7 +1660,7 @@ $audiences = [
                                 <table class="workspace-table grantee-accounts-table">
                                     <thead>
                                         <tr>
-                                            <th><label class="workspace-grantee-select-label"><input type="checkbox" data-select-all-grantees aria-label="Select all active accounts"> Select</label></th>
+                                            <th><label class="workspace-grantee-select-label"><input type="checkbox" data-select-all-grantees aria-label="Select all active accounts"><span>Select all</span></label></th>
                                             <th>Student</th><th>Course</th><th>Year</th><th>Program</th><th>Physical Docs</th><th>Standing</th><th>Term Compliance</th><th>Actions</th>
                                         </tr>
                                     </thead>
