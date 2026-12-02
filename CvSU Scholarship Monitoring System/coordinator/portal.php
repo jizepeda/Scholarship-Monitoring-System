@@ -1040,18 +1040,30 @@ foreach ($terms as $term) {
         break;
     }
 }
+$termGrantees = $selectedMonitoringTerm === null
+    ? []
+    : array_values(array_filter(
+        $grantees,
+        static fn(array $grantee): bool => (int)$grantee['term_id'] === (int)$selectedMonitoringTerm['term_id']
+    ));
+$termGranteeIds = array_fill_keys(array_map(
+    static fn(array $grantee): int => (int)$grantee['grantee_id'],
+    $termGrantees
+), true);
 $monitoringEntriesByGrantee = [];
 if ($selectedMonitoringTerm !== null) {
     $selectedTermId = (int)$selectedMonitoringTerm['term_id'];
     foreach ($monitoringRecords as $record) {
-        if ((int)$record['term_id'] === $selectedTermId) {
-            $granteeId = (int)$record['grantee_id'];
-            if (!isset($monitoringEntriesByGrantee[$granteeId])) {
-                $monitoringEntriesByGrantee[$granteeId] = $record;
-            }
+        $granteeId = (int)$record['grantee_id'];
+        if (
+            (int)$record['term_id'] === $selectedTermId
+            && isset($termGranteeIds[$granteeId])
+            && !isset($monitoringEntriesByGrantee[$granteeId])
+        ) {
+            $monitoringEntriesByGrantee[$granteeId] = $record;
         }
     }
-    foreach ($grantees as $grantee) {
+    foreach ($termGrantees as $grantee) {
         $granteeId = (int)$grantee['grantee_id'];
         if (!isset($monitoringEntriesByGrantee[$granteeId])) {
             $monitoringEntriesByGrantee[$granteeId] = [
@@ -1077,6 +1089,9 @@ if ($selectedMonitoringTerm !== null) {
     }
 }
 $visibleApplications = array_values(array_filter($applications, static function (array $application) use ($search, $programFilter): bool {
+    if ($application['grantee_id'] !== null) {
+        return false;
+    }
     if ($programFilter !== 'ALL' && $application['program_code'] !== $programFilter) {
         return false;
     }
@@ -1087,7 +1102,7 @@ $visibleApplications = array_values(array_filter($applications, static function 
         . $application['student_no'] . ' ' . $application['gmail'] . ' ' . $application['program_code'];
     return stripos($searchable, $search) !== false;
 }));
-$visibleGranteeAccounts = array_values(array_filter($grantees, static function (array $grantee) use ($search, $programFilter, $standingFilter): bool {
+$visibleGranteeAccounts = array_values(array_filter($termGrantees, static function (array $grantee) use ($search, $programFilter, $standingFilter): bool {
     if ($programFilter !== 'ALL' && $grantee['code'] !== $programFilter) {
         return false;
     }
@@ -1503,11 +1518,10 @@ $audiences = [
                             <button class="workspace-button secondary" type="submit">Search</button>
                         </form>
                     </div>
-                    <?php if (!$terms): ?>
+                    <?php if (!$selectedMonitoringTerm): ?>
                         <p class="workspace-empty">No academic term is configured. Add a term before evaluating grantees.</p>
-                    <?php endif; ?>
-                    <?php if (!$grantees): ?>
-                        <p class="workspace-empty">No approved grantees are available yet.</p>
+                    <?php elseif (!$termGrantees): ?>
+                        <p class="workspace-empty">No approved grantees have applied for this term. Students must reapply and be approved for each term.</p>
                     <?php elseif (!$visibleGranteeAccounts): ?>
                         <p class="workspace-empty">No grantees match this program, status, or search.</p>
                     <?php else: ?>
