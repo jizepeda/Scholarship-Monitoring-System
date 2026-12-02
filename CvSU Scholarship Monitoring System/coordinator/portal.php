@@ -601,126 +601,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'save_grantee_account') {
-        $granteeId = filter_var($_POST['grantee_id'] ?? null, FILTER_VALIDATE_INT);
-        $firstName = is_string($_POST['first_name'] ?? null) ? trim($_POST['first_name']) : '';
-        $lastName = is_string($_POST['last_name'] ?? null) ? trim($_POST['last_name']) : '';
-        $studentNo = is_string($_POST['student_no'] ?? null) ? trim($_POST['student_no']) : '';
-        $contactNo = is_string($_POST['contact_no'] ?? null) ? trim($_POST['contact_no']) : '';
-        $gmail = is_string($_POST['gmail'] ?? null) ? trim($_POST['gmail']) : '';
-        $statusName = is_string($_POST['status_name'] ?? null) ? trim($_POST['status_name']) : '';
-        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-        $confirmPassword = is_string($_POST['confirm_password'] ?? null) ? $_POST['confirm_password'] : '';
-        $passwordIsValid = $password === ''
-            || (
-                strlen($password) >= 8 && preg_match('/[A-Z]/', $password)
-                && preg_match('/[a-z]/', $password) && preg_match('/[0-9]/', $password)
-            );
-        if (
-            !$granteeId || $firstName === '' || strlen($firstName) > 80
-            || $lastName === '' || strlen($lastName) > 80
-            || $studentNo === '' || strlen($studentNo) > 20
-            || $contactNo === '' || strlen($contactNo) > 20
-            || !filter_var($gmail, FILTER_VALIDATE_EMAIL) || strlen($gmail) > 120
-            || !in_array($statusName, ['Active', 'Inactive', 'On Leave'], true)
-        ) {
-            workspace_notice('Enter valid student details and scholarship standing.', 'error');
-        } elseif (!$passwordIsValid || $password !== $confirmPassword) {
-            workspace_notice('Enter matching passwords with at least 8 characters, including uppercase, lowercase, and a number.', 'error');
-        } else {
-            db()->beginTransaction();
-            try {
-                $stmt = db()->prepare(
-                    "SELECT g.application_id, g.grantee_status_id, s.student_id, s.password_hash, s.account_status,
-                            ast.status_name AS application_status
-                     FROM grantee g
-                     JOIN application a ON a.application_id=g.application_id
-                     JOIN application_status ast ON ast.application_status_id=a.application_status_id
-                     JOIN enrollment e ON e.enrollment_id=a.enrollment_id
-                     JOIN student s ON s.student_id=e.student_id
-                     WHERE g.grantee_id=? FOR UPDATE"
-                );
-                $stmt->execute([$granteeId]);
-                $grantee = $stmt->fetch();
-                if (!$grantee || $grantee['application_status'] !== 'Approved') {
-                    db()->rollBack();
-                    workspace_notice('Only approved grantees can have portal accounts managed here.', 'error');
-                    $finishPost($destination);
-                }
-
-                $stmt = db()->prepare(
-                    'SELECT submission_status FROM application_document WHERE application_id=? FOR UPDATE'
-                );
-                $stmt->execute([(int)$grantee['application_id']]);
-                $documentStatuses = $stmt->fetchAll(PDO::FETCH_COLUMN);
-                if (!$documentStatuses || count(array_filter(
-                    $documentStatuses,
-                    static fn(string $status): bool => $status !== 'Submitted'
-                )) > 0) {
-                    db()->rollBack();
-                    workspace_notice('Verify every required document before managing this account.', 'error');
-                    $finishPost($destination);
-                }
-
-                $stmt = db()->prepare(
-                    'SELECT student_id FROM student
-                     WHERE student_id<>? AND (student_no=? OR contact_no=? OR gmail=?)
-                     LIMIT 1'
-                );
-                $stmt->execute([(int)$grantee['student_id'], $studentNo, $contactNo, $gmail]);
-                if ($stmt->fetchColumn() !== false) {
-                    db()->rollBack();
-                    workspace_notice('Student number, contact number, and Gmail must be unique.', 'error');
-                    $finishPost($destination);
-                }
-
-                $stmt = db()->prepare('SELECT grantee_status_id FROM grantee_status WHERE status_name=?');
-                $stmt->execute([$statusName]);
-                $statusId = $stmt->fetchColumn();
-                if ($statusId === false) {
-                    throw new RuntimeException('The selected grantee status is not configured.');
-                }
-
-                if ($password !== '') {
-                    $stmt = db()->prepare(
-                        "UPDATE student
-                         SET first_name=?, last_name=?, student_no=?, contact_no=?, gmail=?,
-                             password_hash=?, account_status='approved'
-                         WHERE student_id=?"
-                    );
-                    $stmt->execute([
-                        $firstName,
-                        $lastName,
-                        $studentNo,
-                        $contactNo,
-                        $gmail,
-                        password_hash($password, PASSWORD_DEFAULT),
-                        (int)$grantee['student_id']
-                    ]);
-                } else {
-                    $stmt = db()->prepare(
-                        'UPDATE student SET first_name=?, last_name=?, student_no=?, contact_no=?, gmail=?
-                         WHERE student_id=?'
-                    );
-                    $stmt->execute([
-                        $firstName,
-                        $lastName,
-                        $studentNo,
-                        $contactNo,
-                        $gmail,
-                        (int)$grantee['student_id']
-                    ]);
-                }
-                $stmt = db()->prepare('UPDATE grantee SET grantee_status_id=? WHERE grantee_id=?');
-                $stmt->execute([(int)$statusId, $granteeId]);
-                db()->commit();
-                workspace_notice('Grantee account details saved.');
-            } catch (Throwable $exception) {
-                if (db()->inTransaction()) {
-                    db()->rollBack();
-                }
-                throw $exception;
-            }
-        }
+        workspace_notice('Student account details cannot be edited from grantee management.', 'error');
     } elseif ($action === 'set_grantee_status') {
         $granteeId = filter_var($_POST['grantee_id'] ?? null, FILTER_VALIDATE_INT);
         $statusName = is_string($_POST['status_name'] ?? null) ? trim($_POST['status_name']) : '';
@@ -736,22 +617,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = db()->prepare('UPDATE grantee SET grantee_status_id=? WHERE grantee_id=?');
             $stmt->execute([(int)$statusId, $granteeId]);
             workspace_notice('Grantee standing updated.');
-        }
-    } elseif ($action === 'reset_password') {
-        $studentId = filter_var($_POST['student_id'] ?? null, FILTER_VALIDATE_INT);
-        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-        $confirmPassword = is_string($_POST['confirm_password'] ?? null) ? $_POST['confirm_password'] : '';
-        if (!$studentId || strlen($password) < 8 || !preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password) || !preg_match('/[0-9]/', $password)) {
-            workspace_notice('Use at least 8 characters with uppercase, lowercase, and a number.', 'error');
-        } elseif ($password !== $confirmPassword) {
-            workspace_notice('The passwords do not match.', 'error');
-        } else {
-            $stmt = db()->prepare(
-                "UPDATE student SET password_hash=?, account_status='approved'
-                 WHERE student_id=? AND password_hash IS NOT NULL"
-            );
-            $stmt->execute([password_hash($password, PASSWORD_DEFAULT), $studentId]);
-            workspace_notice($stmt->rowCount() ? 'Student password reset.' : 'No active portal account was found.', $stmt->rowCount() ? 'success' : 'error');
         }
     } elseif ($action === 'save_monitoring') {
         $granteeId = filter_var($_POST['grantee_id'] ?? null, FILTER_VALIDATE_INT);
@@ -1314,7 +1179,7 @@ $audiences = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=47">
+    <link rel="stylesheet" href="../assets/style.css?v=48">
 </head>
 <body class="workspace-page coordinator-workspace">
 <div class="workspace-shell">
@@ -1661,7 +1526,7 @@ $audiences = [
                                     <thead>
                                         <tr>
                                             <th><label class="workspace-grantee-select-label"><input type="checkbox" data-select-all-grantees aria-label="Select all active accounts"><span>Select all</span></label></th>
-                                            <th>Student</th><th>Course</th><th>Year</th><th>Program</th><th>Physical Docs</th><th>Standing</th><th>Term Compliance</th><th>Actions</th>
+                                            <th>Student</th><th>Course</th><th>Year</th><th>Program</th><th>Physical Docs</th><th>Standing</th><th>Term Compliance</th><th>Evaluation</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -1696,7 +1561,6 @@ $audiences = [
                                                 <td><span class="workspace-pill <?= e($complianceClass) ?>"><?= e($complianceLabel) ?></span></td>
                                                 <td>
                                                     <div class="workspace-grantee-actions">
-                                                        <button class="workspace-button secondary small" type="button" data-open-grantee-account="<?= (int)$grantee['grantee_id'] ?>" <?= $canManageAccount ? '' : 'disabled title="Verify all required physical documents before managing this account."' ?>>Edit Account</button>
                                                         <button class="workspace-button secondary small" type="button" data-open-monitoring="<?= e($modalKey) ?>" <?= $modalKey !== '' ? '' : 'disabled' ?>><?= $monitoringEntry && $monitoringEntry['monitoring_id'] ? 'Edit Evaluation' : 'Evaluate' ?></button>
                                                     </div>
                                                 </td>
@@ -1707,53 +1571,6 @@ $audiences = [
                             </div>
                         </form>
                     <?php endif; ?>
-                    <?php foreach ($visibleGranteeAccounts as $grantee): ?>
-                        <?php
-                            $canManageAccount = $grantee['application_status'] === 'Approved'
-                                && (int)$grantee['document_total'] > 0
-                                && (int)$grantee['document_total'] === (int)$grantee['document_submitted'];
-                            $hasAccount = $grantee['account_status'] === 'approved' && $grantee['password_hash'] !== null;
-                            $isDisabledAccount = $grantee['account_status'] === 'disabled';
-                        ?>
-                        <?php if ($canManageAccount): ?>
-                        <dialog class="workspace-modal workspace-grantee-dialog" id="grantee-account-dialog-<?= (int)$grantee['grantee_id'] ?>" aria-labelledby="grantee-account-title-<?= (int)$grantee['grantee_id'] ?>">
-                            <div class="workspace-modal-header">
-                                <h2 id="grantee-account-title-<?= (int)$grantee['grantee_id'] ?>">Edit Student Account — <?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?></h2>
-                                <button class="workspace-modal-close" type="button" data-close-dialog aria-label="Close account editor">×</button>
-                            </div>
-                            <form method="post" class="workspace-form workspace-modal-body workspace-grantee-form" data-has-account="<?= $hasAccount ? '1' : '0' ?>">
-                                <?= $csrfField ?><input type="hidden" name="return_view" value="grantees"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="return_standing" value="<?= e($standingFilter) ?>"><input type="hidden" name="return_term" value="<?= e($monitoringTermFilter) ?>"><input type="hidden" name="action" value="save_grantee_account"><input type="hidden" name="grantee_id" value="<?= (int)$grantee['grantee_id'] ?>">
-                                <div class="workspace-grantee-fields">
-                                    <label>First name *<input type="text" name="first_name" value="<?= e($grantee['first_name']) ?>" maxlength="80" required></label>
-                                    <label>Last name *<input type="text" name="last_name" value="<?= e($grantee['last_name']) ?>" maxlength="80" required></label>
-                                    <label>Student number *<input type="text" name="student_no" value="<?= e($grantee['student_no']) ?>" maxlength="20" required></label>
-                                    <label>Contact number *<input type="tel" name="contact_no" value="<?= e($grantee['contact_no']) ?>" maxlength="20" required></label>
-                                    <label class="workspace-grantee-field-wide">Registered Gmail *<input type="email" name="gmail" value="<?= e($grantee['gmail']) ?>" maxlength="120" required></label>
-                                    <label>Scholarship standing *
-                                        <select name="status_name" required>
-                                            <?php foreach (['Active', 'On Leave', 'Inactive'] as $status): ?>
-                                                <option value="<?= e($status) ?>" <?= $grantee['status_name'] === $status ? 'selected' : '' ?>><?= e($status) ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </label>
-                                    <?php if ($hasAccount || $isDisabledAccount): ?>
-                                        <label><?= $isDisabledAccount ? 'Set a new password to re-enable this account' : 'Set a new portal password' ?>
-                                            <input type="password" name="password" minlength="8" autocomplete="new-password" placeholder="Leave blank to keep current password">
-                                        </label>
-                                        <label class="workspace-grantee-field-wide">Confirm new portal password
-                                            <input type="password" name="confirm_password" minlength="8" autocomplete="new-password">
-                                        </label>
-                                    <?php endif; ?>
-                                </div>
-                                <p class="workspace-footnote"><?= $isDisabledAccount ? 'Leave both password fields blank to keep this account disabled. Setting a new password restores portal access. New passwords need at least 8 characters, including uppercase, lowercase, and a number.' : ($hasAccount ? 'Leave both password fields blank to keep the current password. New passwords need at least 8 characters, including uppercase, lowercase, and a number.' : 'The student creates their portal account during registration. You can update student details here.') ?></p>
-                                <div class="workspace-modal-actions">
-                                    <button class="workspace-button secondary" type="button" data-close-dialog>Cancel</button>
-                                    <button class="workspace-button" type="submit">Save Changes</button>
-                                </div>
-                            </form>
-                        </dialog>
-                        <?php endif; ?>
-                    <?php endforeach; ?>
                     <?php foreach ($visibleGranteeAccounts as $grantee): ?>
                         <?php
                             $entry = $monitoringEntriesByGrantee[(int)$grantee['grantee_id']] ?? null;
@@ -1996,12 +1813,6 @@ $audiences = [
         });
     });
 
-    document.querySelectorAll('[data-open-grantee-account]').forEach(button => {
-        button.addEventListener('click', () => {
-            document.getElementById(`grantee-account-dialog-${button.dataset.openGranteeAccount}`)?.showModal();
-        });
-    });
-
     document.querySelectorAll('[data-open-monitoring]').forEach(button => {
         button.addEventListener('click', () => {
             document.getElementById(`monitoring-dialog-${button.dataset.openMonitoring}`)?.showModal();
@@ -2019,20 +1830,6 @@ $audiences = [
         };
         select.addEventListener('change', updateReasonField);
         updateReasonField();
-    });
-
-    document.querySelectorAll('.workspace-grantee-form[data-has-account="1"]').forEach(form => {
-        const password = form.querySelector('input[name="password"]');
-        const confirmPassword = form.querySelector('input[name="confirm_password"]');
-        if (!password || !confirmPassword) return;
-
-        const updatePasswordRequirements = () => {
-            const passwordChanged = password.value !== '' || confirmPassword.value !== '';
-            password.required = passwordChanged;
-            confirmPassword.required = passwordChanged;
-        };
-        password.addEventListener('input', updatePasswordRequirements);
-        confirmPassword.addEventListener('input', updatePasswordRequirements);
     });
 
     document.querySelectorAll('.workspace-modal [data-close-dialog]').forEach(button => {

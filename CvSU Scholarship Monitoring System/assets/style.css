@@ -2793,13 +2793,20 @@ nav.workspace-program-filters {
 
 .workspace-grantee-select-label {
     display: inline-flex;
+    flex-direction: column;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    gap: 3px;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1.1;
+    text-transform: uppercase;
+    white-space: nowrap;
 }
 
 .workspace-grantee-bulk-form input[type="checkbox"] {
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
     margin: 0;
     accent-color: #166534;
     vertical-align: middle;
@@ -2812,7 +2819,7 @@ nav.workspace-program-filters {
 
 .grantee-accounts-table th,
 .grantee-accounts-table td {
-    padding: 13px 12px;
+    padding: 10px;
 }
 
 .grantee-accounts-table th:nth-child(1),
@@ -2857,7 +2864,7 @@ nav.workspace-program-filters {
 
 .grantee-accounts-table th:nth-child(9),
 .grantee-accounts-table td:nth-child(9) {
-    width: 14%;
+    width: 13%;
 }
 
 .grantee-accounts-table td:last-child {
@@ -2867,16 +2874,6 @@ nav.workspace-program-filters {
 .grantee-accounts-table th:first-child,
 .grantee-accounts-table td:first-child {
     text-align: center;
-}
-
-.grantee-accounts-table .workspace-grantee-select-label {
-    flex-direction: column;
-    gap: 4px;
-    justify-content: center;
-}
-
-.grantee-accounts-table .workspace-grantee-select-label {
-    white-space: nowrap;
 }
 
 .applicants-table {
@@ -3250,23 +3247,6 @@ nav.workspace-program-filters {
     font-size: 11px;
 }
 
-.workspace-modal.workspace-grantee-dialog {
-    width: min(560px, calc(100% - 32px));
-    max-width: 560px;
-    max-height: 88vh;
-}
-
-.workspace-grantee-dialog .workspace-modal-header h2 {
-    font-size: 15px;
-    line-height: 1.5;
-}
-
-.workspace-grantee-dialog .workspace-modal-body {
-    max-height: calc(88vh - 60px);
-    gap: 14px;
-    padding: 16px 18px;
-}
-
 .workspace-grantee-fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3284,26 +3264,6 @@ nav.workspace-program-filters {
 
 .workspace-grantee-field-wide {
     grid-column: 1 / -1;
-}
-
-.workspace-grantee-form input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
-.workspace-grantee-form select {
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-    min-height: 38px;
-    margin: 0;
-    padding: 8px 10px;
-    border: 1px solid #dce3ed;
-    border-radius: 8px;
-    color: #334155;
-    background: #fff;
-    font-size: 12px;
-    font-weight: 400;
-}
-
-.workspace-grantee-form .workspace-footnote {
-    margin: 0;
 }
 
 .workspace-modal.workspace-program-dialog {
