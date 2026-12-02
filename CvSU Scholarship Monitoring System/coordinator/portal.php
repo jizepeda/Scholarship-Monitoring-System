@@ -1488,7 +1488,7 @@ $audiences = [
                 </section>
 
             <?php elseif ($view === 'grantees'): ?>
-                <div class="workspace-page-heading"><div><h1>Grantee Management</h1><p>Manage portal accounts and evaluate scholarship standing from one grantee list.</p></div></div>
+                <div class="workspace-page-heading"><div><h1>Grantee Management</h1><p>Only students approved for the selected term appear here. Students must reapply for each term.</p></div></div>
                 <section class="workspace-panel workspace-grantee-panel">
                     <div class="workspace-grantee-toolbar">
                         <nav class="workspace-program-filters" aria-label="Filter grantees by scholarship program">
