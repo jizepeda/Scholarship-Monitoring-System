@@ -895,6 +895,7 @@ $programs = db()->query(
 $applications = db()->query(
     "SELECT a.application_id, a.applied_date, a.family_income, a.office_notified,
             e.gwa, e.units_enrolled, e.cor_submitted,
+            g.grantee_id,
             s.student_id, s.student_no, s.first_name, s.last_name, s.middle_name,
             s.sex, s.birth_date, s.address, s.contact_no, s.gmail, s.password_hash,
             (s.password_hash IS NOT NULL) AS has_account,
@@ -913,6 +914,7 @@ $applications = db()->query(
      JOIN year_level yl ON yl.year_level_id=e.year_level_id
      JOIN scholarship_program p ON p.scholarship_program_id=a.scholarship_program_id
      JOIN application_status ast ON ast.application_status_id=a.application_status_id
+     LEFT JOIN grantee g ON g.application_id=a.application_id
      ORDER BY a.application_id DESC"
 )->fetchAll();
 $documents = db()->query(
@@ -924,7 +926,7 @@ foreach ($documents as $document) {
     $documentsByApplication[(int)$document['application_id']][] = $document;
 }
 $grantees = db()->query(
-    "SELECT g.grantee_id, g.application_id, gs.status_name, s.student_id, s.student_no, s.account_status,
+    "SELECT g.grantee_id, g.application_id, e.term_id, gs.status_name, s.student_id, s.student_no, s.account_status,
             s.first_name, s.last_name, s.gmail, s.contact_no, s.password_hash,
             p.code, p.program_name, a.applied_date, ast.status_name AS application_status,
             dp.code AS degree_code, dp.program_name AS degree_name, yl.year_level,
