@@ -2817,17 +2817,17 @@ nav.workspace-program-filters {
 
 .grantee-accounts-table th:nth-child(1),
 .grantee-accounts-table td:nth-child(1) {
-    width: 6%;
+    width: 9%;
 }
 
 .grantee-accounts-table th:nth-child(2),
 .grantee-accounts-table td:nth-child(2) {
-    width: 17%;
+    width: 16%;
 }
 
 .grantee-accounts-table th:nth-child(3),
 .grantee-accounts-table td:nth-child(3) {
-    width: 18%;
+    width: 17%;
 }
 
 .grantee-accounts-table th:nth-child(4),
@@ -2862,6 +2862,10 @@ nav.workspace-program-filters {
 
 .grantee-accounts-table td:last-child {
     text-align: right;
+}
+
+.grantee-accounts-table .workspace-grantee-select-label {
+    white-space: nowrap;
 }
 
 .applicants-table {
