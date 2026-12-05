@@ -495,6 +495,112 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         }
+    } elseif ($action === 'delete_grantees') {
+        $rawGranteeIds = isset($_POST['delete_grantee_id'])
+            ? [$_POST['delete_grantee_id']]
+            : ($_POST['grantee_ids'] ?? []);
+        $granteeIds = [];
+        $validSelection = is_array($rawGranteeIds) && $rawGranteeIds !== [];
+        if ($validSelection) {
+            foreach ($rawGranteeIds as $rawGranteeId) {
+                $granteeId = filter_var($rawGranteeId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                if ($granteeId === false) {
+                    $validSelection = false;
+                    break;
+                }
+                $granteeIds[] = (int)$granteeId;
+            }
+        }
+        $granteeIds = array_values(array_unique($granteeIds));
+        $termId = filter_var($_POST['return_term'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!$validSelection || !$granteeIds || $termId === false) {
+            workspace_notice('Select one or more valid grantees to delete.', 'error');
+        } else {
+            $deletedCount = 0;
+            $staleCount = 0;
+            $documentPaths = [];
+            db()->beginTransaction();
+            try {
+                $findGrantee = db()->prepare(
+                    "SELECT g.application_id
+                     FROM grantee g
+                     JOIN application a ON a.application_id=g.application_id
+                     JOIN application_status ast ON ast.application_status_id=a.application_status_id
+                     JOIN enrollment e ON e.enrollment_id=a.enrollment_id
+                     WHERE g.grantee_id=? AND e.term_id=? AND ast.status_name='Approved'
+                     FOR UPDATE"
+                );
+                $findDocuments = db()->prepare(
+                    "SELECT document_path FROM application_document
+                     WHERE application_id=? AND document_path IS NOT NULL AND document_path<>''
+                     FOR UPDATE"
+                );
+                $deleteMonitoring = db()->prepare('DELETE FROM monitoring_record WHERE grantee_id=?');
+                $deleteDocuments = db()->prepare('DELETE FROM application_document WHERE application_id=?');
+                $deleteAnnouncement = db()->prepare('DELETE FROM announcement WHERE application_id=?');
+                $deleteGrantee = db()->prepare('DELETE FROM grantee WHERE grantee_id=?');
+                $deleteApplication = db()->prepare('DELETE FROM application WHERE application_id=?');
+                foreach ($granteeIds as $granteeId) {
+                    $findGrantee->execute([$granteeId, (int)$termId]);
+                    $applicationId = $findGrantee->fetchColumn();
+                    if ($applicationId === false) {
+                        $staleCount++;
+                        continue;
+                    }
+                    $applicationId = (int)$applicationId;
+                    $findDocuments->execute([$applicationId]);
+                    foreach ($findDocuments->fetchAll(PDO::FETCH_COLUMN) as $documentPath) {
+                        $documentPaths[] = (string)$documentPath;
+                    }
+                    $deleteMonitoring->execute([$granteeId]);
+                    $deleteDocuments->execute([$applicationId]);
+                    $deleteAnnouncement->execute([$applicationId]);
+                    $deleteGrantee->execute([$granteeId]);
+                    $deleteApplication->execute([$applicationId]);
+                    $deletedCount++;
+                }
+                db()->commit();
+            } catch (Throwable $exception) {
+                if (db()->inTransaction()) {
+                    db()->rollBack();
+                }
+                throw $exception;
+            }
+
+            $failedFiles = 0;
+            foreach ($documentPaths as $documentPath) {
+                $storedName = basename($documentPath);
+                if ($storedName !== $documentPath || $storedName === '') {
+                    $failedFiles++;
+                    error_log('A deleted application document had an invalid stored path.');
+                    continue;
+                }
+                $storedPath = APPLICATION_UPLOAD_DIR . DIRECTORY_SEPARATOR . $storedName;
+                if (file_exists($storedPath) && (!is_file($storedPath) || !unlink($storedPath))) {
+                    $failedFiles++;
+                    error_log('A deleted application document file could not be removed.');
+                }
+            }
+
+            if ($deletedCount === 0) {
+                workspace_notice('No selected grantees were found for this term.', 'error');
+            } else {
+                $message = $deletedCount . ' grantee' . ($deletedCount === 1 ? '' : 's')
+                    . ' and their linked applications were deleted.';
+                if ($staleCount > 0) {
+                    $message .= ' ' . $staleCount . ' selection' . ($staleCount === 1 ? ' was' : 's were')
+                        . ' no longer available.';
+                }
+                if ($failedFiles > 0) {
+                    $message .= ' ' . $failedFiles . ' uploaded file' . ($failedFiles === 1 ? ' could' : 's could')
+                        . ' not be removed; check the server log.';
+                    workspace_notice($message, 'error');
+                } else {
+                    workspace_notice($message);
+                }
+            }
+        }
+        $finishPost($destination);
     } elseif ($action === 'set_grantee_status') {
         $granteeId = filter_var($_POST['grantee_id'] ?? null, FILTER_VALIDATE_INT);
         $statusName = is_string($_POST['status_name'] ?? null) ? trim($_POST['status_name']) : '';
@@ -510,113 +616,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = db()->prepare('UPDATE grantee SET grantee_status_id=? WHERE grantee_id=?');
             $stmt->execute([(int)$statusId, $granteeId]);
             workspace_notice('Grantee standing updated.');
-        }
-    } elseif ($action === 'save_monitoring') {
-        $granteeId = filter_var($_POST['grantee_id'] ?? null, FILTER_VALIDATE_INT);
-        $termId = filter_var($_POST['term_id'] ?? null, FILTER_VALIDATE_INT);
-        $monitoringIdRaw = is_string($_POST['monitoring_id'] ?? null) ? trim($_POST['monitoring_id']) : '';
-        $monitoringId = $monitoringIdRaw === '' ? null : filter_var($monitoringIdRaw, FILTER_VALIDATE_INT);
-        $compliance = is_string($_POST['compliance_status'] ?? null) ? $_POST['compliance_status'] : '';
-        $statusName = is_string($_POST['grantee_status'] ?? null) ? $_POST['grantee_status'] : 'Active';
-        $reasonId = filter_var($_POST['removal_reason_id'] ?? 0, FILTER_VALIDATE_INT);
-        $remark = is_string($_POST['custom_remark'] ?? null) ? trim($_POST['custom_remark']) : '';
-        $termLookup = db()->prepare('SELECT term_id FROM academic_term WHERE term_id=?');
-        $termLookup->execute([$termId]);
-        $termExists = $termLookup->fetchColumn() !== false;
-        $statusLookup = db()->prepare('SELECT compliance_status_id FROM compliance_status WHERE compliance_status=?');
-        $statusLookup->execute([$compliance]);
-        $complianceId = $statusLookup->fetchColumn();
-        $reasonExists = true;
-        if ($reasonId) {
-            $reasonLookup = db()->prepare('SELECT COUNT(*) FROM removal_reason WHERE removal_reason_id=?');
-            $reasonLookup->execute([$reasonId]);
-            $reasonExists = (int)$reasonLookup->fetchColumn() === 1;
-        }
-        if (
-            !$granteeId || !$termId || !$termExists || ($monitoringId !== null && !$monitoringId)
-            || $complianceId === false
-            || !in_array($statusName, ['Active', 'Inactive'], true)
-            || !$reasonExists || strlen($remark) > 255
-            || ($compliance === 'Non-Compliant' && !$reasonId)
-        ) {
-            workspace_notice('Enter a valid evaluation, including a reason for non-compliance.', 'error');
-        } else {
-            db()->beginTransaction();
-            try {
-                $stmt = db()->prepare(
-                    'SELECT e.enrollment_id FROM grantee g
-                     JOIN application a ON a.application_id=g.application_id
-                     JOIN enrollment e ON e.enrollment_id=a.enrollment_id
-                     WHERE g.grantee_id=? FOR UPDATE'
-                );
-                $stmt->execute([$granteeId]);
-                $enrollmentId = $stmt->fetchColumn();
-                if ($enrollmentId === false) {
-                    db()->rollBack();
-                    workspace_notice('Grantee not found.', 'error');
-                } else {
-                    if ($monitoringId !== null) {
-                        $stmt = db()->prepare(
-                            'SELECT monitoring_id FROM monitoring_record
-                             WHERE monitoring_id=? AND grantee_id=? AND term_id=? FOR UPDATE'
-                        );
-                        $stmt->execute([$monitoringId, $granteeId, $termId]);
-                        if ($stmt->fetchColumn() === false) {
-                            db()->rollBack();
-                            workspace_notice('This evaluation no longer exists. Reload the page and try again.', 'error');
-                            $finishPost($destination);
-                        }
-                    } else {
-                        $stmt = db()->prepare(
-                            'SELECT monitoring_id FROM monitoring_record
-                             WHERE grantee_id=? AND term_id=? ORDER BY monitoring_id DESC LIMIT 1 FOR UPDATE'
-                        );
-                        $stmt->execute([$granteeId, $termId]);
-                        $existingMonitoringId = $stmt->fetchColumn();
-                        $monitoringId = $existingMonitoringId === false ? null : (int)$existingMonitoringId;
-                    }
-
-                    if ($monitoringId === null) {
-                        $stmt = db()->prepare(
-                            'INSERT INTO monitoring_record
-                             (grantee_id, term_id, enrollment_id, compliance_status_id,
-                              removal_reason_id, is_attending, custom_remark)
-                             VALUES (?, ?, ?, ?, ?, ?, ?)'
-                        );
-                        $stmt->execute([
-                            $granteeId, $termId, $enrollmentId, $complianceId, $reasonId ?: null,
-                            isset($_POST['is_attending']) ? 1 : 0, $remark ?: null
-                        ]);
-                    } else {
-                        $stmt = db()->prepare(
-                            'UPDATE monitoring_record
-                             SET enrollment_id=?, compliance_status_id=?, removal_reason_id=?,
-                                 is_attending=?, custom_remark=?
-                             WHERE monitoring_id=? AND grantee_id=? AND term_id=?'
-                        );
-                        $stmt->execute([
-                            $enrollmentId, $complianceId, $reasonId ?: null, isset($_POST['is_attending']) ? 1 : 0,
-                            $remark ?: null, $monitoringId, $granteeId, $termId
-                        ]);
-                    }
-
-                    $statusLookup = db()->prepare('SELECT grantee_status_id FROM grantee_status WHERE status_name=?');
-                    $statusLookup->execute([$statusName]);
-                    $statusId = $statusLookup->fetchColumn();
-                    if ($statusId === false) {
-                        throw new RuntimeException('The selected grantee status is not configured.');
-                    }
-                    $stmt = db()->prepare('UPDATE grantee SET grantee_status_id=? WHERE grantee_id=?');
-                    $stmt->execute([(int)$statusId, $granteeId]);
-                    db()->commit();
-                    workspace_notice('Term monitoring evaluation saved.');
-                }
-            } catch (Throwable $exception) {
-                if (db()->inTransaction()) {
-                    db()->rollBack();
-                }
-                throw $exception;
-            }
         }
     } elseif ($action === 'save_announcement') {
         $announcementId = filter_var($_POST['announcement_id'] ?? 0, FILTER_VALIDATE_INT);
@@ -821,29 +820,6 @@ foreach ($terms as $term) {
         break;
     }
 }
-$complianceStatuses = db()->query('SELECT compliance_status_id, compliance_status FROM compliance_status ORDER BY compliance_status_id')->fetchAll();
-$removalReasons = db()->query('SELECT removal_reason_id, reason_description FROM removal_reason ORDER BY reason_description')->fetchAll();
-$monitoringRecords = db()->query(
-    "SELECT mr.monitoring_id, mr.grantee_id, mr.term_id, mr.is_attending,
-            mr.custom_remark, mr.removal_reason_id, cs.compliance_status,
-            t.school_year, t.semester, p.code, s.student_no, s.first_name, s.last_name,
-            dp.code AS degree_code, dp.program_name AS degree_name, yl.year_level,
-            gs.status_name AS grantee_status
-     FROM monitoring_record mr
-     JOIN compliance_status cs ON cs.compliance_status_id=mr.compliance_status_id
-     JOIN academic_term t ON t.term_id=mr.term_id
-     JOIN grantee g ON g.grantee_id=mr.grantee_id
-     JOIN grantee_status gs ON gs.grantee_status_id=g.grantee_status_id
-     JOIN application a ON a.application_id=g.application_id
-     JOIN application_status ast ON ast.application_status_id=a.application_status_id
-     JOIN enrollment e ON e.enrollment_id=a.enrollment_id
-     JOIN student s ON s.student_id=e.student_id
-     JOIN degree_program dp ON dp.degree_program_id=e.degree_program_id
-     JOIN year_level yl ON yl.year_level_id=e.year_level_id
-     JOIN scholarship_program p ON p.scholarship_program_id=a.scholarship_program_id
-     WHERE ast.status_name='Approved'
-     ORDER BY mr.monitoring_id DESC"
-)->fetchAll();
 $announcementRecords = db()->query(
     "SELECT announcement_id, title, target_audience, content, date_posted
      FROM announcement
@@ -900,48 +876,6 @@ $termGrantees = $selectedMonitoringTerm === null
         $grantees,
         static fn(array $grantee): bool => (int)$grantee['term_id'] === (int)$selectedMonitoringTerm['term_id']
     ));
-$termGranteeIds = array_fill_keys(array_map(
-    static fn(array $grantee): int => (int)$grantee['grantee_id'],
-    $termGrantees
-), true);
-$monitoringEntriesByGrantee = [];
-if ($selectedMonitoringTerm !== null) {
-    $selectedTermId = (int)$selectedMonitoringTerm['term_id'];
-    foreach ($monitoringRecords as $record) {
-        $granteeId = (int)$record['grantee_id'];
-        if (
-            (int)$record['term_id'] === $selectedTermId
-            && isset($termGranteeIds[$granteeId])
-            && !isset($monitoringEntriesByGrantee[$granteeId])
-        ) {
-            $monitoringEntriesByGrantee[$granteeId] = $record;
-        }
-    }
-    foreach ($termGrantees as $grantee) {
-        $granteeId = (int)$grantee['grantee_id'];
-        if (!isset($monitoringEntriesByGrantee[$granteeId])) {
-            $monitoringEntriesByGrantee[$granteeId] = [
-                'monitoring_id' => null,
-                'grantee_id' => $granteeId,
-                'term_id' => $selectedTermId,
-                'is_attending' => 1,
-                'custom_remark' => null,
-                'removal_reason_id' => null,
-                'compliance_status' => null,
-                'school_year' => $selectedMonitoringTerm['school_year'],
-                'semester' => $selectedMonitoringTerm['semester'],
-                'code' => $grantee['code'],
-                'student_no' => $grantee['student_no'],
-                'first_name' => $grantee['first_name'],
-                'last_name' => $grantee['last_name'],
-                'degree_code' => $grantee['degree_code'],
-                'degree_name' => $grantee['degree_name'],
-                'year_level' => $grantee['year_level'],
-                'grantee_status' => $grantee['status_name']
-            ];
-        }
-    }
-}
 $visibleApplications = array_values(array_filter($applications, static function (array $application) use ($search, $programFilter): bool {
     if ($application['grantee_id'] !== null) {
         return false;
@@ -1048,7 +982,7 @@ $audiences = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=50">
+    <link rel="stylesheet" href="../assets/style.css?v=51">
 </head>
 <body class="workspace-page coordinator-workspace">
 <div class="workspace-shell">
@@ -1369,17 +1303,35 @@ $audiences = [
                         </form>
                     </div>
                     <?php if (!$selectedMonitoringTerm): ?>
-                        <p class="workspace-empty">No academic term is configured. Add a term before evaluating grantees.</p>
+                        <p class="workspace-empty">No academic term is configured. Add a term before managing grantees.</p>
                     <?php elseif (!$termGrantees): ?>
                         <p class="workspace-empty">No approved grantees have applied for this term. Students must reapply and be approved for each term.</p>
                     <?php elseif (!$visibleGranteeAccounts): ?>
                         <p class="workspace-empty">No grantees match this program, status, or search.</p>
                     <?php else: ?>
-                        <div class="workspace-table-wrap">
+                        <form method="post" class="workspace-grantee-delete-form">
+                            <?= $csrfField ?>
+                            <input type="hidden" name="return_view" value="grantees">
+                            <input type="hidden" name="return_program" value="<?= e($programFilter) ?>">
+                            <input type="hidden" name="return_q" value="<?= e($search) ?>">
+                            <input type="hidden" name="return_standing" value="<?= e($standingFilter) ?>">
+                            <input type="hidden" name="return_term" value="<?= e($monitoringTermFilter) ?>">
+                            <input type="hidden" name="action" value="delete_grantees">
+                            <div class="workspace-grantee-bulk-actions">
+                                <span data-grantee-selection-count aria-live="polite">0 selected</span>
+                                <button class="workspace-button danger small" type="submit" name="delete_selected" value="1" data-confirm="Delete the selected grantees and their linked applications, documents, and announcements? This cannot be undone.">Delete Selected</button>
+                            </div>
+                            <div class="workspace-table-wrap">
                                 <table class="workspace-table grantee-accounts-table">
                                     <thead>
                                         <tr>
-                                            <th>Student</th><th>Course</th><th>Year</th><th>Program</th><th>Physical Docs</th><th>Standing</th><th>Term Compliance</th><th>Evaluation</th>
+                                            <th>
+                                                <label class="workspace-grantee-select-label">
+                                                    <input type="checkbox" data-select-all-grantees aria-label="Select all visible grantees">
+                                                    <span>Select</span>
+                                                </label>
+                                            </th>
+                                            <th>Student</th><th>Course</th><th>Year</th><th>Program</th><th>Physical Docs</th><th>Standing</th><th>Delete</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -1388,85 +1340,30 @@ $audiences = [
                                                 $canManageAccount = $grantee['application_status'] === 'Approved'
                                                     && (int)$grantee['document_total'] > 0
                                                     && (int)$grantee['document_total'] === (int)$grantee['document_submitted'];
-                                                $monitoringEntry = $monitoringEntriesByGrantee[(int)$grantee['grantee_id']] ?? null;
-                                                $modalKey = $monitoringEntry
-                                                    ? (int)$grantee['grantee_id'] . '-' . (int)$monitoringEntry['term_id']
-                                                    : '';
-                                                $complianceLabel = $monitoringEntry['compliance_status'] ?? 'Not Evaluated';
-                                                $complianceClass = $complianceLabel === 'Compliant'
-                                                    ? 'good'
-                                                    : ($complianceLabel === 'Not Evaluated' ? 'warning' : 'bad');
                                                 $standingClass = $grantee['status_name'] === 'Active'
                                                     ? 'good'
                                                     : ($grantee['status_name'] === 'Inactive' ? 'bad' : '');
                                             ?>
                                             <tr>
+                                                <td class="workspace-grantee-select-cell"><input type="checkbox" name="grantee_ids[]" value="<?= (int)$grantee['grantee_id'] ?>" data-grantee-select aria-label="Select <?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?>"></td>
                                                 <td><strong><?= e($grantee['last_name'] . ', ' . $grantee['first_name']) ?></strong><small><?= e($grantee['student_no'] . ' · ' . $grantee['gmail']) ?></small></td>
                                                 <td><strong><?= e($grantee['degree_code']) ?></strong><small><?= e($grantee['degree_name']) ?></small></td>
                                                 <td><?= e($grantee['year_level']) ?></td>
                                                 <td><span class="workspace-program-code"><?= e($grantee['code']) ?></span></td>
                                                 <td><span class="workspace-pill <?= $canManageAccount ? 'good' : 'warning' ?>"><?= (int)$grantee['document_submitted'] ?> / <?= (int)$grantee['document_total'] ?> Verified</span></td>
                                                 <td><span class="workspace-pill grantee-standing-pill <?= e($standingClass) ?>"><?= e($grantee['status_name']) ?></span></td>
-                                                <td><span class="workspace-pill <?= e($complianceClass) ?>"><?= e($complianceLabel) ?></span></td>
                                                 <td>
                                                     <div class="workspace-grantee-actions">
-                                                        <button class="workspace-button secondary small" type="button" data-open-monitoring="<?= e($modalKey) ?>" <?= $modalKey !== '' ? '' : 'disabled' ?>><?= $monitoringEntry && $monitoringEntry['monitoring_id'] ? 'Edit Evaluation' : 'Evaluate' ?></button>
+                                                        <button class="workspace-button danger small" type="submit" name="delete_grantee_id" value="<?= (int)$grantee['grantee_id'] ?>" data-confirm="Delete <?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?> and the linked application and documents? This cannot be undone.">Delete</button>
                                                     </div>
                                                 </td>
                                             </tr>
                                         <?php endforeach; ?>
                                     </tbody>
                                 </table>
-                        </div>
-                    <?php endif; ?>
-                    <?php foreach ($visibleGranteeAccounts as $grantee): ?>
-                        <?php
-                            $entry = $monitoringEntriesByGrantee[(int)$grantee['grantee_id']] ?? null;
-                            if ($entry === null) {
-                                continue;
-                            }
-                            $modalKey = (int)$entry['grantee_id'] . '-' . (int)$entry['term_id'];
-                            $selectedCompliance = $entry['compliance_status'] ?? 'Compliant';
-                        ?>
-                        <dialog class="workspace-modal workspace-monitoring-dialog" id="monitoring-dialog-<?= e($modalKey) ?>" aria-labelledby="monitoring-title-<?= e($modalKey) ?>">
-                            <div class="workspace-modal-header">
-                                <h2 id="monitoring-title-<?= e($modalKey) ?>">Evaluate Scholar — <?= e($entry['first_name'] . ' ' . $entry['last_name']) ?></h2>
-                                <button class="workspace-modal-close" type="button" data-close-dialog aria-label="Close evaluation">×</button>
                             </div>
-                            <form method="post" class="workspace-form workspace-modal-body workspace-monitoring-form">
-                                <?= $csrfField ?>
-                                <input type="hidden" name="return_view" value="grantees">
-                                <input type="hidden" name="return_program" value="<?= e($programFilter) ?>">
-                                <input type="hidden" name="return_q" value="<?= e($search) ?>">
-                                <input type="hidden" name="return_standing" value="<?= e($standingFilter) ?>">
-                                <input type="hidden" name="return_term" value="<?= e($monitoringTermFilter) ?>">
-                                <input type="hidden" name="action" value="save_monitoring">
-                                <input type="hidden" name="grantee_id" value="<?= (int)$entry['grantee_id'] ?>">
-                                <input type="hidden" name="term_id" value="<?= (int)$entry['term_id'] ?>">
-                                <input type="hidden" name="monitoring_id" value="<?= e((string)($entry['monitoring_id'] ?? '')) ?>">
-                                <p class="workspace-monitoring-scholar"><strong><?= e($entry['student_no']) ?></strong><span>Program: <?= e($entry['code']) ?></span><span>Course: <?= e($entry['degree_name']) ?> (<?= e($entry['degree_code']) ?>)</span><span>Year: <?= e($entry['year_level']) ?></span><span><?= e($entry['school_year'] . ' · ' . $entry['semester']) ?></span></p>
-                                <div class="workspace-grantee-fields">
-                                    <label>Scholarship standing
-                                        <select name="grantee_status"><?php foreach (['Active', 'Inactive'] as $status): ?><option value="<?= e($status) ?>" <?= $entry['grantee_status'] === $status ? 'selected' : '' ?>><?= e($status) ?></option><?php endforeach; ?></select>
-                                    </label>
-                                    <label>Compliance standing
-                                        <select name="compliance_status" data-monitoring-compliance><?php foreach ($complianceStatuses as $status): ?><option value="<?= e($status['compliance_status']) ?>" <?= $selectedCompliance === $status['compliance_status'] ? 'selected' : '' ?>><?= e($status['compliance_status']) ?></option><?php endforeach; ?></select>
-                                    </label>
-                                    <label data-monitoring-reason <?= $selectedCompliance === 'Compliant' ? 'hidden' : '' ?>>Removal / non-compliance reason
-                                        <select name="removal_reason_id"><option value="0">Choose a reason</option><?php foreach ($removalReasons as $reason): ?><option value="<?= (int)$reason['removal_reason_id'] ?>" <?= (int)($entry['removal_reason_id'] ?? 0) === (int)$reason['removal_reason_id'] ? 'selected' : '' ?>><?= e($reason['reason_description']) ?></option><?php endforeach; ?></select>
-                                    </label>
-                                    <label class="workspace-monitoring-attendance"><input type="checkbox" name="is_attending" <?= (int)$entry['is_attending'] === 1 ? 'checked' : '' ?>> Currently attending classes</label>
-                                    <label class="workspace-grantee-field-wide">Remarks
-                                        <input name="custom_remark" maxlength="255" value="<?= e($entry['custom_remark'] ?? '') ?>" placeholder="Optional notes">
-                                    </label>
-                                </div>
-                                <div class="workspace-modal-actions">
-                                    <button class="workspace-button secondary" type="button" data-close-dialog>Cancel</button>
-                                    <button class="workspace-button" type="submit">Save Evaluation</button>
-                                </div>
-                            </form>
-                        </dialog>
-                    <?php endforeach; ?>
+                        </form>
+                    <?php endif; ?>
                 </section>
 
             <?php else: ?>
@@ -1617,23 +1514,56 @@ $audiences = [
         });
     });
 
-    document.querySelectorAll('[data-open-monitoring]').forEach(button => {
-        button.addEventListener('click', () => {
-            document.getElementById(`monitoring-dialog-${button.dataset.openMonitoring}`)?.showModal();
-        });
-    });
+    document.querySelectorAll('.workspace-grantee-delete-form').forEach(form => {
+        const checkboxes = Array.from(form.querySelectorAll('[data-grantee-select]'));
+        const selectAll = form.querySelector('[data-select-all-grantees]');
+        const selectionCount = form.querySelector('[data-grantee-selection-count]');
+        const deleteSelectedButton = form.querySelector('[name="delete_selected"]');
+        let lastSubmitter = null;
 
-    document.querySelectorAll('[data-monitoring-compliance]').forEach(select => {
-        const form = select.closest('form');
-        const reasonLabel = form?.querySelector('[data-monitoring-reason]');
-        const reasonSelect = reasonLabel?.querySelector('select');
-        const updateReasonField = () => {
-            const requiresReason = select.value === 'Non-Compliant';
-            if (reasonLabel) reasonLabel.hidden = select.value === 'Compliant';
-            if (reasonSelect) reasonSelect.required = requiresReason;
+        const updateSelection = () => {
+            const selectedCount = checkboxes.filter(checkbox => checkbox.checked).length;
+            if (selectionCount) {
+                selectionCount.textContent = `${selectedCount} selected`;
+            }
+            if (deleteSelectedButton) {
+                deleteSelectedButton.disabled = selectedCount === 0;
+            }
+            if (selectAll) {
+                selectAll.checked = checkboxes.length > 0 && selectedCount === checkboxes.length;
+                selectAll.indeterminate = selectedCount > 0 && selectedCount < checkboxes.length;
+            }
         };
-        select.addEventListener('change', updateReasonField);
-        updateReasonField();
+
+        selectAll?.addEventListener('change', () => {
+            checkboxes.forEach(checkbox => {
+                checkbox.checked = selectAll.checked;
+            });
+            updateSelection();
+        });
+        checkboxes.forEach(checkbox => checkbox.addEventListener('change', updateSelection));
+        form.querySelectorAll('button[type="submit"]').forEach(button => {
+            button.addEventListener('click', () => {
+                lastSubmitter = button;
+            });
+        });
+        form.addEventListener('submit', event => {
+            const submitter = event.submitter || lastSubmitter;
+            if (submitter?.name === 'delete_selected' && checkboxes.every(checkbox => !checkbox.checked)) {
+                event.preventDefault();
+                window.alert('Select at least one grantee to delete.');
+                return;
+            }
+            const selectedCount = checkboxes.filter(checkbox => checkbox.checked).length;
+            const confirmation = submitter?.name === 'delete_selected'
+                ? `Delete ${selectedCount} selected grantee${selectedCount === 1 ? '' : 's'} and their linked applications, documents, and announcements? This cannot be undone.`
+                : (submitter?.dataset.confirm || 'Delete this grantee and its linked records? This cannot be undone.');
+            if (!window.confirm(confirmation)) {
+                event.preventDefault();
+            }
+            lastSubmitter = null;
+        });
+        updateSelection();
     });
 
     document.querySelectorAll('.workspace-modal [data-close-dialog]').forEach(button => {
