@@ -2,7 +2,7 @@
 require_once __DIR__ . '/../helpers.php';
 require_role('coordinator');
 
-$views = ['overview', 'programs', 'applicants', 'checklist', 'grantees', 'loa', 'announcements'];
+$views = ['overview', 'programs', 'applicants', 'checklist', 'grantees', 'announcements'];
 $requestedView = is_string($_GET['view'] ?? null) ? $_GET['view'] : 'overview';
 $view = $requestedView === 'monitoring' ? 'grantees' : $requestedView;
 $view = in_array($view, $views, true) ? $view : 'overview';
@@ -11,7 +11,7 @@ $returnView = static function (): string {
     if ($candidate === 'monitoring') {
         return 'grantees';
     }
-    return in_array($candidate, ['overview', 'programs', 'applicants', 'checklist', 'grantees', 'loa', 'announcements'], true)
+    return in_array($candidate, ['overview', 'programs', 'applicants', 'checklist', 'grantees', 'announcements'], true)
         ? $candidate
         : 'overview';
 };
@@ -31,7 +31,7 @@ $finishPost = static function (string $destination): never {
             $standing = is_string($_POST['return_standing'] ?? null)
                 ? $_POST['return_standing']
                 : 'ALL';
-            if (in_array($standing, ['ALL', 'Active', 'On Leave', 'Inactive'], true)) {
+            if (in_array($standing, ['ALL', 'Active', 'Inactive'], true)) {
                 $returnParams['standing'] = $standing;
             }
             $term = is_string($_POST['return_term'] ?? null) ? trim($_POST['return_term']) : '';
@@ -495,117 +495,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         }
-    } elseif ($action === 'disable_grantee_accounts') {
-        $submittedIds = $_POST['grantee_ids'] ?? null;
-        $granteeIds = [];
-        $selectionIsValid = is_array($submittedIds) && $submittedIds !== [];
-        if ($selectionIsValid) {
-            foreach ($submittedIds as $candidate) {
-                if (!is_int($candidate) && !is_string($candidate)) {
-                    $selectionIsValid = false;
-                    break;
-                }
-                $granteeId = filter_var($candidate, FILTER_VALIDATE_INT);
-                if ($granteeId === false || $granteeId < 1) {
-                    $selectionIsValid = false;
-                    break;
-                }
-                $granteeIds[] = (int)$granteeId;
-            }
-        }
-        $granteeIds = array_values(array_unique($granteeIds));
-        if (!$selectionIsValid || !$granteeIds) {
-            workspace_notice('Select at least one active portal account to disable.', 'error');
-        } else {
-            db()->beginTransaction();
-            try {
-                $placeholders = implode(',', array_fill(0, count($granteeIds), '?'));
-                $stmt = db()->prepare(
-                    "SELECT g.grantee_id, g.application_id, s.student_id, s.account_status, s.password_hash,
-                            ast.status_name AS application_status
-                     FROM grantee g
-                     JOIN application a ON a.application_id=g.application_id
-                     JOIN application_status ast ON ast.application_status_id=a.application_status_id
-                     JOIN enrollment e ON e.enrollment_id=a.enrollment_id
-                     JOIN student s ON s.student_id=e.student_id
-                     WHERE g.grantee_id IN ($placeholders)
-                     FOR UPDATE"
-                );
-                $stmt->execute($granteeIds);
-                $selectedAccounts = $stmt->fetchAll();
-                $allAccountsEligible = count($selectedAccounts) === count($granteeIds);
-                foreach ($selectedAccounts as $account) {
-                    if (
-                        $account['application_status'] !== 'Approved'
-                        || $account['account_status'] !== 'approved'
-                        || $account['password_hash'] === null
-                    ) {
-                        $allAccountsEligible = false;
-                        break;
-                    }
-                }
-                if ($allAccountsEligible) {
-                    $applicationIds = array_values(array_unique(array_map(
-                        static fn(array $account): int => (int)$account['application_id'],
-                        $selectedAccounts
-                    )));
-                    $documentPlaceholders = implode(',', array_fill(0, count($applicationIds), '?'));
-                    $stmt = db()->prepare(
-                        "SELECT application_id, submission_status
-                         FROM application_document
-                         WHERE application_id IN ($documentPlaceholders)
-                         FOR UPDATE"
-                    );
-                    $stmt->execute($applicationIds);
-                    $documentStatusesByApplication = [];
-                    foreach ($stmt->fetchAll() as $document) {
-                        $documentStatusesByApplication[(int)$document['application_id']][] = $document['submission_status'];
-                    }
-                    foreach ($selectedAccounts as $account) {
-                        $statuses = $documentStatusesByApplication[(int)$account['application_id']] ?? [];
-                        if (!$statuses || count(array_filter(
-                            $statuses,
-                            static fn(string $status): bool => $status !== 'Submitted'
-                        )) > 0) {
-                            $allAccountsEligible = false;
-                            break;
-                        }
-                    }
-                }
-                if (!$allAccountsEligible) {
-                    db()->rollBack();
-                    workspace_notice('Only active accounts for approved grantees with all required documents verified can be disabled.', 'error');
-                    $finishPost($destination);
-                }
-
-                $updateAccount = db()->prepare(
-                    "UPDATE student SET account_status='disabled'
-                     WHERE student_id=? AND account_status='approved' AND password_hash IS NOT NULL"
-                );
-                foreach ($selectedAccounts as $account) {
-                    $updateAccount->execute([(int)$account['student_id']]);
-                    if ($updateAccount->rowCount() !== 1) {
-                        throw new RuntimeException('A selected student account changed before it could be disabled.');
-                    }
-                }
-                db()->commit();
-                workspace_notice(
-                    'Portal access disabled for ' . count($selectedAccounts)
-                    . ' account(s). Student, scholarship, and monitoring records were retained.'
-                );
-            } catch (Throwable $exception) {
-                if (db()->inTransaction()) {
-                    db()->rollBack();
-                }
-                throw $exception;
-            }
-        }
-    } elseif ($action === 'save_grantee_account') {
-        workspace_notice('Student account details cannot be edited from grantee management.', 'error');
     } elseif ($action === 'set_grantee_status') {
         $granteeId = filter_var($_POST['grantee_id'] ?? null, FILTER_VALIDATE_INT);
         $statusName = is_string($_POST['status_name'] ?? null) ? trim($_POST['status_name']) : '';
-        if (!$granteeId || !in_array($statusName, ['Active', 'Inactive', 'On Leave'], true)) {
+        if (!$granteeId || !in_array($statusName, ['Active', 'Inactive'], true)) {
             workspace_notice('Choose a valid grantee status.', 'error');
         } else {
             $stmt = db()->prepare('SELECT grantee_status_id FROM grantee_status WHERE status_name=?');
@@ -642,7 +535,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (
             !$granteeId || !$termId || !$termExists || ($monitoringId !== null && !$monitoringId)
             || $complianceId === false
-            || !in_array($statusName, ['Active', 'Inactive', 'On Leave'], true)
+            || !in_array($statusName, ['Active', 'Inactive'], true)
             || !$reasonExists || strlen($remark) > 255
             || ($compliance === 'Non-Compliant' && !$reasonId)
         ) {
@@ -723,32 +616,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     db()->rollBack();
                 }
                 throw $exception;
-            }
-        }
-    } elseif ($action === 'update_loa') {
-        $loaId = filter_var($_POST['loa_id'] ?? null, FILTER_VALIDATE_INT);
-        $status = is_string($_POST['loa_status'] ?? null) ? $_POST['loa_status'] : '';
-        $allowedStatuses = ['Pending Physical Verification', 'Approved - On Leave', 'Rejected', 'Returned to School'];
-        if (!$loaId || !in_array($status, $allowedStatuses, true)) {
-            workspace_notice('Choose a valid leave request status.', 'error');
-        } else {
-            $stmt = db()->prepare('SELECT grantee_id FROM leave_of_absence WHERE loa_id=?');
-            $stmt->execute([$loaId]);
-            $granteeId = $stmt->fetchColumn();
-            if ($granteeId === false) {
-                workspace_notice('Leave request not found.', 'error');
-            } else {
-                $stmt = db()->prepare('UPDATE leave_of_absence SET loa_status=? WHERE loa_id=?');
-                $stmt->execute([$status, $loaId]);
-                if (in_array($status, ['Approved - On Leave', 'Returned to School'], true)) {
-                    $standing = $status === 'Approved - On Leave' ? 'On Leave' : 'Active';
-                    $stmt = db()->prepare('SELECT grantee_status_id FROM grantee_status WHERE status_name=?');
-                    $stmt->execute([$standing]);
-                    $standingId = $stmt->fetchColumn();
-                    $stmt = db()->prepare('UPDATE grantee SET grantee_status_id=? WHERE grantee_id=?');
-                    $stmt->execute([(int)$standingId, $granteeId]);
-                }
-                workspace_notice('Leave request status updated.');
             }
         }
     } elseif ($action === 'save_announcement') {
@@ -926,8 +793,8 @@ foreach ($documents as $document) {
     $documentsByApplication[(int)$document['application_id']][] = $document;
 }
 $grantees = db()->query(
-    "SELECT g.grantee_id, g.application_id, e.term_id, gs.status_name, s.student_id, s.student_no, s.account_status,
-            s.first_name, s.last_name, s.gmail, s.contact_no, s.password_hash,
+    "SELECT g.grantee_id, g.application_id, e.term_id, gs.status_name, s.student_no,
+            s.first_name, s.last_name, s.gmail,
             p.code, p.program_name, a.applied_date, ast.status_name AS application_status,
             dp.code AS degree_code, dp.program_name AS degree_name, yl.year_level,
             (SELECT COUNT(*) FROM application_document d WHERE d.application_id=a.application_id) AS document_total,
@@ -977,18 +844,6 @@ $monitoringRecords = db()->query(
      WHERE ast.status_name='Approved'
      ORDER BY mr.monitoring_id DESC"
 )->fetchAll();
-$leaveRequests = db()->query(
-    "SELECT l.loa_id, l.grantee_id, l.date_filed, l.reason_category, l.reason, l.loa_status,
-            t.school_year, t.semester, s.first_name, s.last_name, s.student_no, s.gmail, p.code
-     FROM leave_of_absence l
-     JOIN academic_term t ON t.term_id=l.term_id
-     JOIN grantee g ON g.grantee_id=l.grantee_id
-     JOIN application a ON a.application_id=g.application_id
-     JOIN enrollment e ON e.enrollment_id=a.enrollment_id
-     JOIN student s ON s.student_id=e.student_id
-     JOIN scholarship_program p ON p.scholarship_program_id=a.scholarship_program_id
-     ORDER BY l.loa_id DESC"
-)->fetchAll();
 $announcementRecords = db()->query(
     "SELECT announcement_id, title, target_audience, content, date_posted
      FROM announcement
@@ -1010,7 +865,6 @@ if ($programFilter !== 'ALL' && !in_array($programFilter, $programCodes, true)) 
 $standingOptions = [
     'ALL' => 'All statuses',
     'Active' => 'Active',
-    'On Leave' => 'On Leave',
     'Inactive' => 'Inactive',
 ];
 $standingFilter = is_string($_GET['standing'] ?? null)
@@ -1129,7 +983,6 @@ $pendingDocumentReviewCount = count(array_filter($applications, static fn(array 
     $application['status_name'] === 'Pending' || (int)$application['document_submitted'] < (int)$application['document_total']
 ));
 $activeGranteeCount = count(array_filter($grantees, static fn(array $grantee): bool => $grantee['status_name'] === 'Active'));
-$pendingLeaveCount = count(array_filter($leaveRequests, static fn(array $leave): bool => $leave['loa_status'] === 'Pending Physical Verification'));
 $selectedApplicationId = filter_input(INPUT_GET, 'application_id', FILTER_VALIDATE_INT);
 $selectedApplication = null;
 if ($selectedApplicationId) {
@@ -1175,7 +1028,6 @@ $navigation = [
     'applicants' => ['Online Applicants', 'applicants'],
     'checklist' => ['Physical Checklist', 'checklist'],
     'grantees' => ['Grantee Management', 'medal'],
-    'loa' => ['LOA Filings', 'loa'],
     'announcements' => ['Announcements', 'announcements'],
 ];
 $audiences = [
@@ -1196,7 +1048,7 @@ $audiences = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=48">
+    <link rel="stylesheet" href="../assets/style.css?v=49">
 </head>
 <body class="workspace-page coordinator-workspace">
 <div class="workspace-shell">
@@ -1214,7 +1066,6 @@ $audiences = [
             <?php foreach ($navigation as $key => [$label, $icon]): ?>
                 <a class="<?= $view === $key ? 'active' : '' ?>" href="dashboard.php?view=<?= e($key) ?>">
                     <?= workspace_icon($icon) ?><?= e($label) ?>
-                    <?php if ($key === 'loa' && $pendingLeaveCount): ?><span class="workspace-nav-count"><?= $pendingLeaveCount ?></span><?php endif; ?>
                 </a>
             <?php endforeach; ?>
         </nav>
@@ -1242,7 +1093,6 @@ $audiences = [
                     <article class="workspace-stat-card"><small>Total Sign-Ups</small><strong><?= $applicationCount ?></strong></article>
                     <article class="workspace-stat-card"><small>Pending Document Review</small><strong class="accent-orange"><?= $pendingDocumentReviewCount ?></strong></article>
                     <article class="workspace-stat-card"><small>Active Grantees</small><strong class="accent-green"><?= $activeGranteeCount ?></strong></article>
-                    <article class="workspace-stat-card"><small>LOA Requests</small><strong class="accent-blue"><?= $pendingLeaveCount ?></strong></article>
                 </section>
                 <section class="workspace-overview-grid">
                     <article class="workspace-panel">
@@ -1525,23 +1375,10 @@ $audiences = [
                     <?php elseif (!$visibleGranteeAccounts): ?>
                         <p class="workspace-empty">No grantees match this program, status, or search.</p>
                     <?php else: ?>
-                        <form method="post" class="workspace-grantee-bulk-form" data-confirm-disable-grantees>
-                            <?= $csrfField ?>
-                            <input type="hidden" name="return_view" value="grantees">
-                            <input type="hidden" name="return_program" value="<?= e($programFilter) ?>">
-                            <input type="hidden" name="return_q" value="<?= e($search) ?>">
-                            <input type="hidden" name="return_standing" value="<?= e($standingFilter) ?>">
-                            <input type="hidden" name="return_term" value="<?= e($monitoringTermFilter) ?>">
-                            <input type="hidden" name="action" value="disable_grantee_accounts">
-                            <div class="workspace-grantee-bulk-actions">
-                                <span>Disable access only; student and scholarship records are retained.</span>
-                                <button class="workspace-button danger small" type="submit">Disable selected accounts</button>
-                            </div>
-                            <div class="workspace-table-wrap">
+                        <div class="workspace-table-wrap">
                                 <table class="workspace-table grantee-accounts-table">
                                     <thead>
                                         <tr>
-                                            <th><label class="workspace-grantee-select-label"><input type="checkbox" data-select-all-grantees aria-label="Select all active accounts"><span>Select all</span></label></th>
                                             <th>Student</th><th>Course</th><th>Year</th><th>Program</th><th>Physical Docs</th><th>Standing</th><th>Term Compliance</th><th>Evaluation</th>
                                         </tr>
                                     </thead>
@@ -1551,7 +1388,6 @@ $audiences = [
                                                 $canManageAccount = $grantee['application_status'] === 'Approved'
                                                     && (int)$grantee['document_total'] > 0
                                                     && (int)$grantee['document_total'] === (int)$grantee['document_submitted'];
-                                                $hasAccount = $grantee['account_status'] === 'approved' && $grantee['password_hash'] !== null;
                                                 $monitoringEntry = $monitoringEntriesByGrantee[(int)$grantee['grantee_id']] ?? null;
                                                 $modalKey = $monitoringEntry
                                                     ? (int)$grantee['grantee_id'] . '-' . (int)$monitoringEntry['term_id']
@@ -1562,12 +1398,9 @@ $audiences = [
                                                     : ($complianceLabel === 'Not Evaluated' ? 'warning' : 'bad');
                                                 $standingClass = $grantee['status_name'] === 'Active'
                                                     ? 'good'
-                                                    : ($grantee['status_name'] === 'On Leave'
-                                                        ? 'warning'
-                                                        : ($grantee['status_name'] === 'Inactive' ? 'bad' : ''));
+                                                    : ($grantee['status_name'] === 'Inactive' ? 'bad' : '');
                                             ?>
                                             <tr>
-                                                <td><input type="checkbox" name="grantee_ids[]" value="<?= (int)$grantee['grantee_id'] ?>" data-grantee-select aria-label="Select <?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?>" <?= $hasAccount && $canManageAccount ? '' : 'disabled' ?>></td>
                                                 <td><strong><?= e($grantee['last_name'] . ', ' . $grantee['first_name']) ?></strong><small><?= e($grantee['student_no'] . ' · ' . $grantee['gmail']) ?></small></td>
                                                 <td><strong><?= e($grantee['degree_code']) ?></strong><small><?= e($grantee['degree_name']) ?></small></td>
                                                 <td><?= e($grantee['year_level']) ?></td>
@@ -1584,8 +1417,7 @@ $audiences = [
                                         <?php endforeach; ?>
                                     </tbody>
                                 </table>
-                            </div>
-                        </form>
+                        </div>
                     <?php endif; ?>
                     <?php foreach ($visibleGranteeAccounts as $grantee): ?>
                         <?php
@@ -1615,7 +1447,7 @@ $audiences = [
                                 <p class="workspace-monitoring-scholar"><strong><?= e($entry['student_no']) ?></strong><span>Program: <?= e($entry['code']) ?></span><span>Course: <?= e($entry['degree_name']) ?> (<?= e($entry['degree_code']) ?>)</span><span>Year: <?= e($entry['year_level']) ?></span><span><?= e($entry['school_year'] . ' · ' . $entry['semester']) ?></span></p>
                                 <div class="workspace-grantee-fields">
                                     <label>Scholarship standing
-                                        <select name="grantee_status"><?php foreach (['Active', 'On Leave', 'Inactive'] as $status): ?><option value="<?= e($status) ?>" <?= $entry['grantee_status'] === $status ? 'selected' : '' ?>><?= e($status) ?></option><?php endforeach; ?></select>
+                                        <select name="grantee_status"><?php foreach (['Active', 'Inactive'] as $status): ?><option value="<?= e($status) ?>" <?= $entry['grantee_status'] === $status ? 'selected' : '' ?>><?= e($status) ?></option><?php endforeach; ?></select>
                                     </label>
                                     <label>Compliance standing
                                         <select name="compliance_status" data-monitoring-compliance><?php foreach ($complianceStatuses as $status): ?><option value="<?= e($status['compliance_status']) ?>" <?= $selectedCompliance === $status['compliance_status'] ? 'selected' : '' ?>><?= e($status['compliance_status']) ?></option><?php endforeach; ?></select>
@@ -1635,18 +1467,6 @@ $audiences = [
                             </form>
                         </dialog>
                     <?php endforeach; ?>
-                </section>
-
-            <?php elseif ($view === 'loa'): ?>
-                <div class="workspace-page-heading"><div><h1>Leave of Absence (LOA) Filings</h1><p>Review LOA requests, verify in person, and update grantee standing.</p></div></div>
-                <section class="workspace-panel">
-                    <?php if (!$leaveRequests): ?><p class="workspace-empty">No leave requests have been filed.</p><?php else: ?>
-                        <div class="workspace-table-wrap"><table class="workspace-table"><thead><tr><th>Scholar</th><th>Program</th><th>Reason for LOA</th><th>LOA Status</th><th>Actions</th></tr></thead><tbody>
-                            <?php foreach ($leaveRequests as $leave): ?>
-                                <tr><td><strong><?= e($leave['last_name'] . ', ' . $leave['first_name']) ?></strong><small><?= e($leave['student_no'] . ' · #LOA-' . $leave['loa_id']) ?></small></td><td><?= e($leave['code']) ?></td><td><?= e($leave['reason_category']) ?><small><?= e($leave['reason']) ?></small></td><td><span class="workspace-pill"><?= e($leave['loa_status']) ?></span></td><td><form method="post" class="workspace-inline-form"><?= $csrfField ?><input type="hidden" name="return_view" value="loa"><input type="hidden" name="action" value="update_loa"><input type="hidden" name="loa_id" value="<?= (int)$leave['loa_id'] ?>"><select name="loa_status"><?php foreach (['Pending Physical Verification', 'Approved - On Leave', 'Rejected', 'Returned to School'] as $status): ?><option value="<?= e($status) ?>" <?= $leave['loa_status'] === $status ? 'selected' : '' ?>><?= e($status) ?></option><?php endforeach; ?></select><button class="workspace-button dark small" type="submit">Save</button></form></td></tr>
-                            <?php endforeach; ?>
-                        </tbody></table></div>
-                    <?php endif; ?>
                 </section>
 
             <?php else: ?>
@@ -1725,38 +1545,6 @@ $audiences = [
     document.querySelectorAll('form[data-confirm-reject]').forEach(form => {
         form.addEventListener('submit', event => {
             if (!window.confirm('Reject this scholarship application?')) event.preventDefault();
-        });
-    });
-
-    document.querySelectorAll('form[data-confirm-disable-grantees]').forEach(form => {
-        const selectAll = form.querySelector('[data-select-all-grantees]');
-        const checkboxes = [...form.querySelectorAll('[data-grantee-select]:not(:disabled)')];
-        const updateSelectAll = () => {
-            const selectedCount = checkboxes.filter(checkbox => checkbox.checked).length;
-            if (!selectAll) return;
-            selectAll.checked = checkboxes.length > 0 && selectedCount === checkboxes.length;
-            selectAll.indeterminate = selectedCount > 0 && selectedCount < checkboxes.length;
-        };
-
-        selectAll?.addEventListener('change', () => {
-            checkboxes.forEach(checkbox => {
-                checkbox.checked = selectAll.checked;
-            });
-            updateSelectAll();
-        });
-        checkboxes.forEach(checkbox => checkbox.addEventListener('change', updateSelectAll));
-        form.addEventListener('submit', event => {
-            const selectedCount = checkboxes.filter(checkbox => checkbox.checked).length;
-            if (selectedCount === 0) {
-                event.preventDefault();
-                window.alert('Select at least one active portal account.');
-                return;
-            }
-            if (!window.confirm(
-                `Disable portal access for ${selectedCount} selected account(s)? Student, scholarship, and monitoring records will be retained.`
-            )) {
-                event.preventDefault();
-            }
         });
     });
 

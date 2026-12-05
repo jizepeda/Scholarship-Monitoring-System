@@ -3,7 +3,7 @@ require_once __DIR__ . '/../helpers.php';
 require_role('student');
 
 $studentId = (int)user()['id'];
-$views = ['overview', 'programs', 'applications', 'loa', 'announcements', 'profile'];
+$views = ['overview', 'programs', 'applications', 'announcements', 'profile'];
 $view = is_string($_GET['view'] ?? null) && in_array($_GET['view'], $views, true)
     ? $_GET['view']
     : 'overview';
@@ -15,48 +15,6 @@ $announcementSearchPattern = '%' . $announcementSearch . '%';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!workspace_csrf_valid()) {
         workspace_notice('Your session expired. Reload the page and try again.', 'error');
-    } elseif (isset($_POST['submit_loa'])) {
-        $category = is_string($_POST['reason_category'] ?? null) ? trim($_POST['reason_category']) : '';
-        $reason = is_string($_POST['reason'] ?? null) ? trim($_POST['reason']) : '';
-        $categories = ['Medical / Health Recovery', 'Family Emergency', 'Financial', 'Personal', 'Other'];
-        $termId = db()->query('SELECT term_id FROM academic_term WHERE is_active=1 LIMIT 1')->fetchColumn();
-        $stmt = db()->prepare(
-            "SELECT g.grantee_id, gs.status_name
-             FROM grantee g
-             JOIN grantee_status gs ON gs.grantee_status_id=g.grantee_status_id
-             JOIN application a ON a.application_id=g.application_id
-             JOIN enrollment e ON e.enrollment_id=a.enrollment_id
-             WHERE e.student_id=? ORDER BY g.grantee_id DESC LIMIT 1"
-        );
-        $stmt->execute([$studentId]);
-        $grantee = $stmt->fetch();
-
-        if (!in_array($category, $categories, true) || $reason === '' || strlen($reason) > 4000) {
-            workspace_notice('Choose a reason category and enter a short explanation.', 'error');
-        } elseif (!$termId) {
-            workspace_notice('There is no active academic term. Please contact OSAS.', 'error');
-        } elseif (!$grantee || $grantee['status_name'] !== 'Active') {
-            workspace_notice('Only an active grantee can file a leave request.', 'error');
-        } else {
-            $stmt = db()->prepare(
-                "SELECT COUNT(*) FROM leave_of_absence
-                 WHERE grantee_id=? AND term_id=?
-                   AND loa_status IN ('Pending Physical Verification', 'Approved - On Leave')"
-            );
-            $stmt->execute([$grantee['grantee_id'], $termId]);
-            if ((int)$stmt->fetchColumn() > 0) {
-                workspace_notice('You already have an active leave request for this term.', 'error');
-            } else {
-                $stmt = db()->prepare(
-                    'INSERT INTO leave_of_absence
-                     (grantee_id, term_id, date_filed, reason_category, reason)
-                     VALUES (?, ?, CURDATE(), ?, ?)'
-                );
-                $stmt->execute([$grantee['grantee_id'], $termId, $category, $reason]);
-                workspace_notice('Your LOA request was submitted for physical verification.');
-            }
-        }
-        redirect('dashboard.php?view=loa');
     }
 
     redirect('dashboard.php?view=' . rawurlencode($view));
@@ -111,13 +69,6 @@ $stmt = db()->prepare(
 );
 $stmt->execute([$studentId]);
 $grantees = $stmt->fetchAll();
-$activeGrantee = null;
-foreach ($grantees as $grantee) {
-    if ($grantee['status_name'] === 'Active') {
-        $activeGrantee = $grantee;
-        break;
-    }
-}
 
 $stmt = db()->prepare(
     "SELECT an.title, an.content, an.date_posted, an.target_audience
@@ -154,20 +105,6 @@ $stmt->execute([
 ]);
 $announcements = $stmt->fetchAll();
 
-$stmt = db()->prepare(
-    "SELECT l.loa_id, l.date_filed, l.reason_category, l.reason, l.loa_status,
-            t.school_year, t.semester, p.program_name
-     FROM leave_of_absence l
-     JOIN academic_term t ON t.term_id=l.term_id
-     JOIN grantee g ON g.grantee_id=l.grantee_id
-     JOIN application a ON a.application_id=g.application_id
-     JOIN enrollment e ON e.enrollment_id=a.enrollment_id
-     JOIN scholarship_program p ON p.scholarship_program_id=a.scholarship_program_id
-     WHERE e.student_id=? ORDER BY l.loa_id DESC"
-);
-$stmt->execute([$studentId]);
-$leaveRequests = $stmt->fetchAll();
-
 $notice = take_workspace_notice();
 $csrfField = workspace_csrf_field();
 $latestApplication = $applications[0] ?? null;
@@ -199,7 +136,6 @@ $navigation = [
     'overview' => ['Dashboard', 'dashboard'],
     'programs' => ['Scholarship Programs', 'programs'],
     'applications' => ['My Applications', 'application'],
-    'loa' => ['Leave of Absence', 'loa'],
     'announcements' => ['Announcements', 'announcements'],
     'profile' => ['My Profile', 'profile'],
 ];
@@ -214,7 +150,7 @@ $navigation = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=26">
+    <link rel="stylesheet" href="../assets/style.css?v=27">
 </head>
 <body class="workspace-page student-workspace" data-page="student-portal">
 <div class="workspace-shell">
@@ -228,7 +164,7 @@ $navigation = [
             <strong><?= e($student['first_name'] . ' ' . $student['last_name']) ?></strong>
             <small><?= e($student['student_no']) ?></small>
             <p><?= e($currentEnrollment['degree_code'] ?? 'CvSU Bacoor') ?><?= isset($currentEnrollment['year_level']) ? ' · ' . e($currentEnrollment['year_level']) : '' ?></p>
-            <?php if ($grantees): ?><span class="workspace-pill <?= $grantees[0]['status_name'] === 'Active' ? 'good' : ($grantees[0]['status_name'] === 'On Leave' ? 'warning' : 'bad') ?>"><?= e($grantees[0]['status_name']) ?> Grantee</span><?php endif; ?>
+            <?php if ($grantees): ?><span class="workspace-pill <?= $grantees[0]['status_name'] === 'Active' ? 'good' : 'bad' ?>"><?= e($grantees[0]['status_name']) ?> Grantee</span><?php endif; ?>
         </section>
         <nav class="workspace-nav" aria-label="Student navigation">
             <?php foreach ($navigation as $key => [$label, $icon]): ?>
@@ -481,43 +417,6 @@ $navigation = [
                                 <?php endif; ?>
                             <?php endforeach; ?>
                         </div>
-                    <?php endif; ?>
-                </section>
-
-            <?php elseif ($view === 'loa'): ?>
-                <div class="workspace-page-heading"><div><h1>Leave of Absence (LOA)</h1><p>File an LOA notice to preserve your scholarship while temporarily stopping classes.</p></div></div>
-                <?php if ($activeGrantee): ?>
-                    <details class="workspace-panel workspace-details">
-                        <summary>＋ &nbsp;File LOA for Current Term</summary>
-                        <form method="post" class="workspace-form">
-                            <?= $csrfField ?>
-                            <input type="hidden" name="submit_loa" value="1">
-                            <label>Reason category *
-                                <select name="reason_category" required>
-                                    <option value="Medical / Health Recovery">Medical / Health Recovery</option>
-                                    <option value="Family Emergency">Family Emergency</option>
-                                    <option value="Financial">Financial</option>
-                                    <option value="Personal">Personal</option>
-                                    <option value="Other">Other</option>
-                                </select>
-                            </label>
-                            <label>Detailed explanation *
-                                <textarea name="reason" rows="4" maxlength="4000" placeholder="Explain why you are filing an LOA this semester..." required></textarea>
-                            </label>
-                            <p class="workspace-callout">After filing online, bring your Registrar-approved physical LOA copy to the OSAS Scholarship Unit for in-person verification.</p>
-                            <button class="workspace-button" type="submit">Submit LOA</button>
-                        </form>
-                    </details>
-                <?php else: ?>
-                    <section class="workspace-panel"><p class="workspace-empty">LOA filing is available to active grantees. Contact OSAS if your grant status needs review.</p></section>
-                <?php endif; ?>
-                <section class="workspace-panel"><div class="workspace-panel-heading"><h2>My Leave Requests</h2></div>
-                    <?php if (!$leaveRequests): ?><p class="workspace-empty">No leave requests filed.</p><?php else: ?>
-                        <div class="workspace-table-wrap"><table class="workspace-table"><thead><tr><th>Request</th><th>Term</th><th>Reason</th><th>Status</th></tr></thead><tbody>
-                            <?php foreach ($leaveRequests as $leave): ?>
-                                <tr><td>#LOA-<?= (int)$leave['loa_id'] ?><small><?= e($leave['date_filed']) ?></small></td><td><?= e($leave['school_year'] . ' · ' . $leave['semester']) ?></td><td><?= e($leave['reason_category']) ?><small><?= e($leave['reason']) ?></small></td><td><span class="workspace-pill"><?= e($leave['loa_status']) ?></span></td></tr>
-                            <?php endforeach; ?>
-                        </tbody></table></div>
                     <?php endif; ?>
                 </section>
 

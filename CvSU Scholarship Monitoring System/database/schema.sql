@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS student (
     contact_no VARCHAR(20) NOT NULL UNIQUE,
     gmail VARCHAR(120) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NULL,
-    account_status ENUM('pending', 'approved', 'rejected', 'disabled') NOT NULL DEFAULT 'pending',
+    account_status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -172,35 +172,23 @@ CREATE TABLE IF NOT EXISTS monitoring_record (
     FOREIGN KEY (removal_reason_id) REFERENCES removal_reason(removal_reason_id)
 );
 
-CREATE TABLE IF NOT EXISTS leave_of_absence (
-    loa_id INT AUTO_INCREMENT PRIMARY KEY,
-    grantee_id INT NOT NULL,
-    term_id INT NOT NULL,
-    date_filed DATE NOT NULL,
-    reason_category VARCHAR(100) NOT NULL,
-    reason TEXT NOT NULL,
-    loa_status VARCHAR(80) NOT NULL DEFAULT 'Pending Physical Verification',
-    FOREIGN KEY (grantee_id) REFERENCES grantee(grantee_id),
-    FOREIGN KEY (term_id) REFERENCES academic_term(term_id)
-);
-
 INSERT IGNORE INTO year_level (year_level_id, year_level) VALUES
     (1, '1st Year'), (2, '2nd Year'), (3, '3rd Year'), (4, '4th Year');
 
 INSERT IGNORE INTO enrollment_status (status_name) VALUES
-    ('Enrolled'), ('Not Enrolled'), ('On Leave');
+    ('Enrolled'), ('Not Enrolled');
 
 INSERT IGNORE INTO application_status (status_name) VALUES
     ('Pending'), ('Approved'), ('Rejected');
 
 INSERT IGNORE INTO grantee_status (status_name) VALUES
-    ('Active'), ('Inactive'), ('On Leave');
+    ('Active'), ('Inactive');
 
 INSERT IGNORE INTO compliance_status (compliance_status) VALUES
     ('Compliant'), ('Non-Compliant'), ('For Review');
 
 INSERT IGNORE INTO removal_reason (reason_description) VALUES
-    ('Stopped attending without LOA'),
+    ('Stopped attending classes'),
     ('Transferred to another school'),
     ('GWA below minimum'),
     ('Changed program'),

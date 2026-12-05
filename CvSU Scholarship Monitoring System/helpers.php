@@ -95,7 +95,6 @@ function workspace_icon(string $name, string $class = 'workspace-nav-icon'): str
         'checklist' => 'andrsrxn--clipboard-check.svg',
         'medal' => 'akar-icons--person-check.svg',
         'monitoring' => 'boxicons--check-shield-filled.svg',
-        'loa' => 'andrsrxn--file-history.svg',
         'announcements' => 'griddy-icons--announcement-alt-01.svg',
         'profile' => 'akar-icons--person.svg',
         'signout' => 'stash--signout.svg',
