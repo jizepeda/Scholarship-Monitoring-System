@@ -182,7 +182,7 @@ INSERT IGNORE INTO application_status (status_name) VALUES
     ('Pending'), ('Approved'), ('Rejected');
 
 INSERT IGNORE INTO grantee_status (status_name) VALUES
-    ('Active'), ('Inactive');
+    ('Active');
 
 INSERT IGNORE INTO compliance_status (compliance_status) VALUES
     ('Compliant'), ('Non-Compliant'), ('For Review');

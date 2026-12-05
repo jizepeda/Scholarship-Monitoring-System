@@ -2046,6 +2046,11 @@ nav.portal-header-nav {
     gap: 12px;
 }
 
+.workspace-application-list {
+    display: grid;
+    gap: 14px;
+}
+
 .workspace-application-row {
     padding: 12px 0 0;
     border-top: 1px solid #edf0f5;
@@ -2860,8 +2865,9 @@ nav.workspace-program-filters {
     width: 17%;
 }
 
+.grantee-accounts-table th:last-child,
 .grantee-accounts-table td:last-child {
-    text-align: right;
+    text-align: center;
 }
 
 .applicants-table {
@@ -3211,6 +3217,34 @@ nav.workspace-program-filters {
 .workspace-checklist-dialog .workspace-review-footer > p {
     line-height: 1.5;
     font-size: 12px;
+}
+
+.workspace-checklist-dialog .workspace-rejection-reason-form {
+    display: grid;
+    width: 100%;
+    gap: 5px;
+    margin: 0;
+}
+
+.workspace-checklist-dialog .workspace-rejection-reason-form label {
+    color: #475569;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.workspace-checklist-dialog .workspace-rejection-reason-form textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 62px;
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid #dce3ed;
+    border-radius: 7px;
+    color: #334155;
+    background: #fff;
+    font: inherit;
+    font-size: 11px;
+    resize: vertical;
 }
 
 .workspace-checklist-footer-actions {
@@ -4009,8 +4043,8 @@ nav.workspace-program-filters {
 .workspace-grantee-actions {
     display: flex;
     flex-direction: column;
-    align-items: flex-end;
-    justify-content: flex-end;
+    align-items: center;
+    justify-content: center;
     box-sizing: border-box;
     width: 100%;
     gap: 6px;

@@ -28,12 +28,6 @@ $finishPost = static function (string $destination): never {
             $returnParams['q'] = $query;
         }
         if ($destination === 'grantees') {
-            $standing = is_string($_POST['return_standing'] ?? null)
-                ? $_POST['return_standing']
-                : 'ALL';
-            if (in_array($standing, ['ALL', 'Active', 'Inactive'], true)) {
-                $returnParams['standing'] = $standing;
-            }
             $term = is_string($_POST['return_term'] ?? null) ? trim($_POST['return_term']) : '';
             if ($term === 'NONE' || ($term !== '' && preg_match('/^\d{1,10}$/', $term))) {
                 $returnParams['monitoring_term'] = $term;
@@ -72,7 +66,7 @@ $validDate = static function (string $date): bool {
     return count($parts) === 3 && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)
         && checkdate((int)$parts[1], (int)$parts[2], (int)$parts[0]);
 };
-$approveApplication = static function (int $applicationId, array $application): void {
+$approveApplication = static function (int $applicationId, array $application): string {
     $stmt = db()->prepare("SELECT grantee_status_id FROM grantee_status WHERE status_name='Active'");
     $stmt->execute();
     $activeId = $stmt->fetchColumn();
@@ -86,6 +80,8 @@ $approveApplication = static function (int $applicationId, array $application): 
     );
     $stmt->execute([$applicationId, (int)$activeId]);
 
+    $message = 'Your application for ' . $application['program_name']
+        . ' has been approved. The coordinator will announce the schedule for submitting your physical requirements.';
     $stmt = db()->prepare(
         "INSERT INTO announcement
          (coordinator_id, title, target_audience, content, recipient_student_id, application_id)
@@ -94,10 +90,11 @@ $approveApplication = static function (int $applicationId, array $application): 
     );
     $stmt->execute([
         user()['id'],
-        'Your application for ' . $application['program_name'] . ' has been approved. The OSAS coordinator will provide your portal account.',
+        $message,
         $application['student_id'],
         $applicationId
     ]);
+    return $message;
 };
 $deliverAnnouncementEmail = static function (string $title, string $audience, string $content): array {
     $stmt = db()->prepare(
@@ -269,6 +266,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     workspace_notice('A grantee account cannot be moved back to incomplete requirements.', 'error');
                 } else {
                     $correctionNotifications = [];
+                    $approvalMessage = null;
                     $stmt = db()->prepare(
                         'UPDATE application_document SET submission_status=?, remark=?
                          WHERE app_doc_id=? AND application_id=?'
@@ -336,7 +334,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         );
                         $stmt->execute([status_id($nextStatus), user()['id'], $applicationId]);
                         if ($nextStatus === 'Approved' && $application['status_name'] !== 'Approved') {
-                            $approveApplication($applicationId, $application);
+                            $approvalMessage = $approveApplication($applicationId, $application);
                         } else {
                             $stmt = db()->prepare(
                                 "UPDATE announcement SET is_published=0
@@ -346,6 +344,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                     }
                     db()->commit();
+                    $approvalGmailSent = false;
+                    if ($approvalMessage !== null) {
+                        try {
+                            $delivery = send_announcement_emails(
+                                [[
+                                    'gmail' => $application['gmail'],
+                                    'first_name' => $application['first_name'],
+                                    'last_name' => $application['last_name'],
+                                ]],
+                                'Scholarship application approved',
+                                $approvalMessage
+                            );
+                            $approvalGmailSent = $delivery['sent'] === 1 && $delivery['failed'] === 0;
+                            if (!$approvalGmailSent) {
+                                error_log('Scholarship approval Gmail notification was not delivered for application ' . $applicationId . '.');
+                            }
+                        } catch (GmailNotificationException $exception) {
+                            $previousException = $exception->getPrevious();
+                            error_log(
+                                'Scholarship approval Gmail notification failed: '
+                                . ($previousException ? $previousException->getMessage() : $exception->getMessage())
+                            );
+                        }
+                    }
                     $gmailNotificationSent = false;
                     if ($correctionNotifications) {
                         try {
@@ -366,6 +388,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     if ($application['status_name'] === 'Rejected') {
                         workspace_notice('Physical requirements saved. The rejected application remains rejected.');
+                    } elseif ($approvalMessage !== null) {
+                        workspace_notice(
+                            $approvalGmailSent
+                                ? 'Application approved and its Gmail notification was sent.'
+                                : 'Application approved and announced in the student portal, but Gmail could not be sent. Check the Gmail setup and server log.',
+                            $approvalGmailSent ? 'success' : 'error'
+                        );
                     } elseif ($correctionNotifications) {
                         workspace_notice(
                             $gmailNotificationSent
@@ -388,16 +417,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'reject_application') {
         $applicationId = filter_var($_POST['application_id'] ?? null, FILTER_VALIDATE_INT);
-        if (!$applicationId) {
-            workspace_notice('Choose a valid application.', 'error');
+        $rejectionReason = is_string($_POST['rejection_reason'] ?? null)
+            ? trim($_POST['rejection_reason'])
+            : '';
+        if (!$applicationId || $rejectionReason === '' || strlen($rejectionReason) > 1000) {
+            workspace_notice('Enter a valid application and a rejection reason of no more than 1,000 characters.', 'error');
         } else {
             db()->beginTransaction();
             try {
                 $stmt = db()->prepare(
-                    "SELECT s.password_hash
+                    "SELECT s.student_id, s.first_name, s.last_name, s.gmail,
+                            p.program_name, ast.status_name,
+                            EXISTS (
+                                SELECT 1 FROM grantee g WHERE g.application_id=a.application_id
+                            ) AS is_grantee
                      FROM application a
                      JOIN enrollment e ON e.enrollment_id=a.enrollment_id
                      JOIN student s ON s.student_id=e.student_id
+                     JOIN scholarship_program p ON p.scholarship_program_id=a.scholarship_program_id
+                     JOIN application_status ast ON ast.application_status_id=a.application_status_id
                      WHERE a.application_id=? FOR UPDATE"
                 );
                 $stmt->execute([$applicationId]);
@@ -405,21 +443,67 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$application) {
                     db()->rollBack();
                     workspace_notice('Application not found.', 'error');
-                } elseif ($application['password_hash'] !== null) {
+                } elseif ((bool)$application['is_grantee']) {
                     db()->rollBack();
-                    workspace_notice('A grantee account holder cannot be rejected.', 'error');
+                    workspace_notice('An approved grantee application cannot be rejected.', 'error');
+                } elseif ($application['status_name'] !== 'Pending') {
+                    db()->rollBack();
+                    workspace_notice('Only pending applications can be rejected.', 'error');
                 } else {
                     $stmt = db()->prepare(
                         'UPDATE application SET application_status_id=?, coordinator_id=? WHERE application_id=?'
                     );
                     $stmt->execute([status_id('Rejected'), user()['id'], $applicationId]);
                     $stmt = db()->prepare(
-                        "UPDATE announcement SET is_published=0
-                         WHERE application_id=? AND title='Scholarship application approved'"
+                        "INSERT INTO announcement
+                         (coordinator_id, title, target_audience, content, recipient_student_id, application_id)
+                         VALUES (?, 'Scholarship application rejected', 'Applicant', ?, ?, ?)
+                         ON DUPLICATE KEY UPDATE
+                            coordinator_id=VALUES(coordinator_id),
+                            title=VALUES(title),
+                            target_audience=VALUES(target_audience),
+                            content=VALUES(content),
+                            recipient_student_id=VALUES(recipient_student_id),
+                            is_published=1"
                     );
-                    $stmt->execute([$applicationId]);
+                    $message = 'Your application for ' . $application['program_name']
+                        . ' was not approved. Reason: ' . $rejectionReason;
+                    $stmt->execute([
+                        user()['id'],
+                        $message,
+                        $application['student_id'],
+                        $applicationId
+                    ]);
                     db()->commit();
-                    workspace_notice('Application rejected.');
+
+                    $gmailSent = false;
+                    try {
+                        $delivery = send_announcement_emails(
+                            [[
+                                'gmail' => $application['gmail'],
+                                'first_name' => $application['first_name'],
+                                'last_name' => $application['last_name'],
+                            ]],
+                            'Scholarship application rejected',
+                            $message
+                        );
+                        $gmailSent = $delivery['sent'] === 1 && $delivery['failed'] === 0;
+                        if (!$gmailSent) {
+                            error_log('Scholarship rejection Gmail notification was not delivered for application ' . $applicationId . '.');
+                        }
+                    } catch (GmailNotificationException $exception) {
+                        $previousException = $exception->getPrevious();
+                        error_log(
+                            'Scholarship rejection Gmail notification failed: '
+                            . ($previousException ? $previousException->getMessage() : $exception->getMessage())
+                        );
+                    }
+                    workspace_notice(
+                        $gmailSent
+                            ? 'Application rejected. The reason was posted in the student portal and emailed to the student.'
+                            : 'Application rejected and the reason was posted in the student portal, but Gmail could not be sent. Check the Gmail setup and server log.',
+                        $gmailSent ? 'success' : 'error'
+                    );
                 }
             } catch (Throwable $exception) {
                 if (db()->inTransaction()) {
@@ -601,22 +685,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         $finishPost($destination);
-    } elseif ($action === 'set_grantee_status') {
-        $granteeId = filter_var($_POST['grantee_id'] ?? null, FILTER_VALIDATE_INT);
-        $statusName = is_string($_POST['status_name'] ?? null) ? trim($_POST['status_name']) : '';
-        if (!$granteeId || !in_array($statusName, ['Active', 'Inactive'], true)) {
-            workspace_notice('Choose a valid grantee status.', 'error');
-        } else {
-            $stmt = db()->prepare('SELECT grantee_status_id FROM grantee_status WHERE status_name=?');
-            $stmt->execute([$statusName]);
-            $statusId = $stmt->fetchColumn();
-            if ($statusId === false) {
-                throw new RuntimeException('The selected grantee status is not configured.');
-            }
-            $stmt = db()->prepare('UPDATE grantee SET grantee_status_id=? WHERE grantee_id=?');
-            $stmt->execute([(int)$statusId, $granteeId]);
-            workspace_notice('Grantee standing updated.');
-        }
     } elseif ($action === 'save_announcement') {
         $announcementId = filter_var($_POST['announcement_id'] ?? 0, FILTER_VALIDATE_INT);
         $title = is_string($_POST['title'] ?? null) ? trim($_POST['title']) : '';
@@ -763,8 +831,7 @@ $applications = db()->query(
             e.gwa, e.units_enrolled, e.cor_submitted,
             g.grantee_id,
             s.student_id, s.student_no, s.first_name, s.last_name, s.middle_name,
-            s.sex, s.birth_date, s.address, s.contact_no, s.gmail, s.password_hash,
-            (s.password_hash IS NOT NULL) AS has_account,
+            s.sex, s.birth_date, s.address, s.contact_no, s.gmail,
             dp.code AS degree_code, dp.program_name AS degree_name, yl.year_level,
             p.scholarship_program_id, p.code AS program_code, p.program_name,
             p.min_gwa, ast.status_name,
@@ -838,17 +905,6 @@ $programFilter = is_string($_GET['program'] ?? null) ? strtoupper(trim($_GET['pr
 if ($programFilter !== 'ALL' && !in_array($programFilter, $programCodes, true)) {
     $programFilter = 'ALL';
 }
-$standingOptions = [
-    'ALL' => 'All statuses',
-    'Active' => 'Active',
-    'Inactive' => 'Inactive',
-];
-$standingFilter = is_string($_GET['standing'] ?? null)
-    ? $_GET['standing']
-    : 'ALL';
-if (!array_key_exists($standingFilter, $standingOptions)) {
-    $standingFilter = 'ALL';
-}
 $defaultMonitoringTermId = $activeTermId ?? (isset($terms[0]) ? (int)$terms[0]['term_id'] : null);
 $monitoringTermFilter = is_string($_GET['monitoring_term'] ?? null)
     ? trim($_GET['monitoring_term'])
@@ -890,11 +946,8 @@ $visibleApplications = array_values(array_filter($applications, static function 
         . $application['student_no'] . ' ' . $application['gmail'] . ' ' . $application['program_code'];
     return stripos($searchable, $search) !== false;
 }));
-$visibleGranteeAccounts = array_values(array_filter($termGrantees, static function (array $grantee) use ($search, $programFilter, $standingFilter): bool {
+$visibleGranteeAccounts = array_values(array_filter($termGrantees, static function (array $grantee) use ($search, $programFilter): bool {
     if ($programFilter !== 'ALL' && $grantee['code'] !== $programFilter) {
-        return false;
-    }
-    if ($standingFilter !== 'ALL' && $grantee['status_name'] !== $standingFilter) {
         return false;
     }
     if ($search === '') {
@@ -982,7 +1035,7 @@ $audiences = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=51">
+    <link rel="stylesheet" href="../assets/style.css?v=52">
 </head>
 <body class="workspace-page coordinator-workspace">
 <div class="workspace-shell">
@@ -1247,6 +1300,14 @@ $audiences = [
                                 <?php endif; ?>
                             </div>
                             <div class="workspace-review-footer">
+                                <?php if ($checklistStatus === 'Pending' && empty($application['grantee_id'])): ?>
+                                    <?php $rejectFormId = 'reject-application-form-' . (int)$application['application_id']; ?>
+                                    <form method="post" class="workspace-rejection-reason-form" id="<?= e($rejectFormId) ?>" data-confirm-reject>
+                                        <?= $csrfField ?><input type="hidden" name="return_view" value="checklist"><input type="hidden" name="return_application_id" value="<?= (int)$application['application_id'] ?>"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="return_app_status" value="<?= e($checklistAppStatus) ?>"><input type="hidden" name="action" value="reject_application"><input type="hidden" name="application_id" value="<?= (int)$application['application_id'] ?>">
+                                        <label for="<?= e($rejectFormId) ?>-reason">Reason for rejection *</label>
+                                        <textarea id="<?= e($rejectFormId) ?>-reason" name="rejection_reason" rows="3" maxlength="1000" placeholder="Explain why this application is being rejected." required></textarea>
+                                    </form>
+                                <?php endif; ?>
                                 <div class="workspace-checklist-footer-actions">
                                     <?php if ($missingCount > 0): ?>
                                         <form method="post" data-checklist-notify>
@@ -1254,11 +1315,8 @@ $audiences = [
                                             <button class="workspace-button notify small" type="submit">Notify Incomplete Requirements</button>
                                         </form>
                                     <?php endif; ?>
-                                    <?php if ($checklistStatus !== 'Rejected' && !(bool)$application['has_account']): ?>
-                                        <form method="post" data-confirm-reject>
-                                            <?= $csrfField ?><input type="hidden" name="return_view" value="checklist"><input type="hidden" name="return_application_id" value="<?= (int)$application['application_id'] ?>"><input type="hidden" name="return_program" value="<?= e($programFilter) ?>"><input type="hidden" name="return_q" value="<?= e($search) ?>"><input type="hidden" name="return_app_status" value="<?= e($checklistAppStatus) ?>"><input type="hidden" name="action" value="reject_application"><input type="hidden" name="application_id" value="<?= (int)$application['application_id'] ?>">
-                                            <button class="workspace-button danger small" type="submit">Reject Application</button>
-                                        </form>
+                                    <?php if ($checklistStatus === 'Pending' && empty($application['grantee_id'])): ?>
+                                        <button class="workspace-button danger small" type="submit" form="<?= e($rejectFormId) ?>">Reject Application</button>
                                     <?php endif; ?>
                                     <?php if ($applicationDocs): ?>
                                         <button class="workspace-button small" type="submit" form="<?= e($checklistFormId) ?>">Done</button>
@@ -1276,9 +1334,9 @@ $audiences = [
                 <section class="workspace-panel workspace-grantee-panel">
                     <div class="workspace-grantee-toolbar">
                         <nav class="workspace-program-filters" aria-label="Filter grantees by scholarship program">
-                            <a class="<?= $programFilter === 'ALL' ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=ALL&amp;standing=<?= e(rawurlencode($standingFilter)) ?>&amp;monitoring_term=<?= e(rawurlencode($monitoringTermFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>">All Programs</a>
+                            <a class="<?= $programFilter === 'ALL' ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=ALL&amp;monitoring_term=<?= e(rawurlencode($monitoringTermFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>">All Programs</a>
                             <?php foreach ($programCodes as $code): ?>
-                                <a class="<?= $programFilter === $code ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=<?= e(rawurlencode($code)) ?>&amp;standing=<?= e(rawurlencode($standingFilter)) ?>&amp;monitoring_term=<?= e(rawurlencode($monitoringTermFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>"><?= e($code) ?></a>
+                                <a class="<?= $programFilter === $code ? 'active' : '' ?>" href="dashboard.php?view=grantees&amp;program=<?= e(rawurlencode($code)) ?>&amp;monitoring_term=<?= e(rawurlencode($monitoringTermFilter)) ?>&amp;q=<?= e(rawurlencode($search)) ?>"><?= e($code) ?></a>
                             <?php endforeach; ?>
                         </nav>
                         <form method="get" class="workspace-search-form workspace-grantee-search">
@@ -1293,11 +1351,6 @@ $audiences = [
                                     <?php endforeach; ?>
                                 <?php endif; ?>
                             </select>
-                            <select name="standing" aria-label="Filter by scholarship standing">
-                                <?php foreach ($standingOptions as $value => $label): ?>
-                                    <option value="<?= e($value) ?>" <?= $standingFilter === $value ? 'selected' : '' ?>><?= e($label) ?></option>
-                                <?php endforeach; ?>
-                            </select>
                             <input type="search" name="q" value="<?= e($search) ?>" placeholder="Search student name or no.">
                             <button class="workspace-button secondary" type="submit">Search</button>
                         </form>
@@ -1307,14 +1360,13 @@ $audiences = [
                     <?php elseif (!$termGrantees): ?>
                         <p class="workspace-empty">No approved grantees have applied for this term. Students must reapply and be approved for each term.</p>
                     <?php elseif (!$visibleGranteeAccounts): ?>
-                        <p class="workspace-empty">No grantees match this program, status, or search.</p>
+                        <p class="workspace-empty">No grantees match this program or search.</p>
                     <?php else: ?>
                         <form method="post" class="workspace-grantee-delete-form">
                             <?= $csrfField ?>
                             <input type="hidden" name="return_view" value="grantees">
                             <input type="hidden" name="return_program" value="<?= e($programFilter) ?>">
                             <input type="hidden" name="return_q" value="<?= e($search) ?>">
-                            <input type="hidden" name="return_standing" value="<?= e($standingFilter) ?>">
                             <input type="hidden" name="return_term" value="<?= e($monitoringTermFilter) ?>">
                             <input type="hidden" name="action" value="delete_grantees">
                             <div class="workspace-grantee-bulk-actions">
@@ -1340,9 +1392,6 @@ $audiences = [
                                                 $canManageAccount = $grantee['application_status'] === 'Approved'
                                                     && (int)$grantee['document_total'] > 0
                                                     && (int)$grantee['document_total'] === (int)$grantee['document_submitted'];
-                                                $standingClass = $grantee['status_name'] === 'Active'
-                                                    ? 'good'
-                                                    : ($grantee['status_name'] === 'Inactive' ? 'bad' : '');
                                             ?>
                                             <tr>
                                                 <td class="workspace-grantee-select-cell"><input type="checkbox" name="grantee_ids[]" value="<?= (int)$grantee['grantee_id'] ?>" data-grantee-select aria-label="Select <?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?>"></td>
@@ -1351,7 +1400,7 @@ $audiences = [
                                                 <td><?= e($grantee['year_level']) ?></td>
                                                 <td><span class="workspace-program-code"><?= e($grantee['code']) ?></span></td>
                                                 <td><span class="workspace-pill <?= $canManageAccount ? 'good' : 'warning' ?>"><?= (int)$grantee['document_submitted'] ?> / <?= (int)$grantee['document_total'] ?> Verified</span></td>
-                                                <td><span class="workspace-pill grantee-standing-pill <?= e($standingClass) ?>"><?= e($grantee['status_name']) ?></span></td>
+                                                <td><span class="workspace-pill grantee-standing-pill good">Active</span></td>
                                                 <td>
                                                     <div class="workspace-grantee-actions">
                                                         <button class="workspace-button danger small" type="submit" name="delete_grantee_id" value="<?= (int)$grantee['grantee_id'] ?>" data-confirm="Delete <?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?>'s grantee record, application, documents, evaluation records, and approval announcement? The student account and enrollment will remain. This cannot be undone.">Delete</button>
