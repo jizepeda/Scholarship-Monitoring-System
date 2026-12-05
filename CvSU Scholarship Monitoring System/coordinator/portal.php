@@ -1319,7 +1319,7 @@ $audiences = [
                             <input type="hidden" name="action" value="delete_grantees">
                             <div class="workspace-grantee-bulk-actions">
                                 <span data-grantee-selection-count aria-live="polite">0 selected</span>
-                                <button class="workspace-button danger small" type="submit" name="delete_selected" value="1" data-confirm="Delete the selected grantees and their linked applications, documents, and announcements? This cannot be undone.">Delete Selected</button>
+                                <button class="workspace-button danger small" type="submit" name="delete_selected" value="1" data-confirm="Delete the selected grantees, applications, documents, evaluation records, and approval announcements? Student accounts and enrollment records will remain. This cannot be undone.">Delete Selected</button>
                             </div>
                             <div class="workspace-table-wrap">
                                 <table class="workspace-table grantee-accounts-table">
@@ -1354,7 +1354,7 @@ $audiences = [
                                                 <td><span class="workspace-pill grantee-standing-pill <?= e($standingClass) ?>"><?= e($grantee['status_name']) ?></span></td>
                                                 <td>
                                                     <div class="workspace-grantee-actions">
-                                                        <button class="workspace-button danger small" type="submit" name="delete_grantee_id" value="<?= (int)$grantee['grantee_id'] ?>" data-confirm="Delete <?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?> and the linked application and documents? This cannot be undone.">Delete</button>
+                                                        <button class="workspace-button danger small" type="submit" name="delete_grantee_id" value="<?= (int)$grantee['grantee_id'] ?>" data-confirm="Delete <?= e($grantee['first_name'] . ' ' . $grantee['last_name']) ?>'s grantee record, application, documents, evaluation records, and approval announcement? The student account and enrollment will remain. This cannot be undone.">Delete</button>
                                                     </div>
                                                 </td>
                                             </tr>
@@ -1556,7 +1556,7 @@ $audiences = [
             }
             const selectedCount = checkboxes.filter(checkbox => checkbox.checked).length;
             const confirmation = submitter?.name === 'delete_selected'
-                ? `Delete ${selectedCount} selected grantee${selectedCount === 1 ? '' : 's'} and their linked applications, documents, and announcements? This cannot be undone.`
+                ? `Delete ${selectedCount} selected grantee${selectedCount === 1 ? '' : 's'}, applications, documents, evaluation records, and approval announcements? Student accounts and enrollment records will remain. This cannot be undone.`
                 : (submitter?.dataset.confirm || 'Delete this grantee and its linked records? This cannot be undone.');
             if (!window.confirm(confirmation)) {
                 event.preventDefault();
