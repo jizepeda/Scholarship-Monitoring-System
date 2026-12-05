@@ -33,7 +33,7 @@
 <body>
 <header>
     <h1>CvSU Bacoor Scholarship &amp; Monitoring System — Updated ERD</h1>
-    <p>18 entities · based on <code>schema.sql</code> · PK = primary key, FK = foreign key, UQ = unique</p>
+    <p>17 entities · based on <code>schema.sql</code> · PK = primary key, FK = foreign key, UQ = unique</p>
     <div class="legend"><span>PK Primary key</span><span>FK Foreign key</span><span>UQ Unique</span><span>Fields marked NEW were added to support the PHP/MySQL prototype.</span></div>
 </header>
 <main>
@@ -44,7 +44,7 @@
             <li><strong>ANNOUNCEMENT:</strong> added coordinator ownership, publish state, recipient student, and application reference. An accepted application creates a private student announcement.</li>
             <li><strong>ENROLLMENT and APPLICATION:</strong> use lookup-table foreign keys for degree, year, and statuses; added current academic data and application date/office-notified fields.</li>
             <li><strong>SCHOLARSHIP_PROGRAM:</strong> added open dates, minimum GWA, slots, required documents, and retention/rule text.</li>
-            <li><strong>MONITORING_RECORD, APPLICATION_DOCUMENT, LEAVE_OF_ABSENCE:</strong> added remarks, document review state, and structured leave status/reason fields.</li>
+            <li><strong>MONITORING_RECORD and APPLICATION_DOCUMENT:</strong> added remarks and document review state.</li>
         </ul>
     </section>
     <h2>Entities and attributes</h2>
@@ -71,7 +71,6 @@ const entities = [
     ['REMOVAL_REASON', [['PK','removal_reason_id'],['UQ','reason_description']]],
     ['APPLICATION_DOCUMENT', [['PK','app_doc_id'],['FK','application_id'],['','requirement_name'],['','document_path'],['','submission_status'],['NEW','remark']]],
     ['MONITORING_RECORD', [['PK','monitoring_id'],['FK','grantee_id'],['FK','term_id'],['FK','enrollment_id (NULL)'],['FK','compliance_status_id'],['FK','removal_reason_id (NULL)'],['','is_attending'],['NEW','custom_remark']]],
-    ['LEAVE_OF_ABSENCE', [['PK','loa_id'],['FK','grantee_id'],['FK','term_id'],['','date_filed'],['NEW','reason_category'],['NEW','reason'],['NEW','loa_status']]]
 ];
 
 const relations = [
@@ -91,8 +90,7 @@ const relations = [
     'APPLICATION 1 — 0..1 GRANTEE',
     'GRANTEE_STATUS 1 — many GRANTEE',
     'GRANTEE 1 — many MONITORING_RECORD',
-    'GRANTEE 1 — many LEAVE_OF_ABSENCE',
-    'ACADEMIC_TERM 1 — many MONITORING_RECORD and LEAVE_OF_ABSENCE',
+    'ACADEMIC_TERM 1 — many MONITORING_RECORD',
     'ENROLLMENT 1 — many MONITORING_RECORD (optional enrollment reference)',
     'COMPLIANCE_STATUS 1 — many MONITORING_RECORD',
     'REMOVAL_REASON 1 — many MONITORING_RECORD (optional reason)'

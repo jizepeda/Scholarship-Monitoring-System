@@ -150,7 +150,7 @@ $navigation = [
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/style.css?v=27">
+    <link rel="stylesheet" href="../assets/style.css?v=28">
 </head>
 <body class="workspace-page student-workspace" data-page="student-portal">
 <div class="workspace-shell">

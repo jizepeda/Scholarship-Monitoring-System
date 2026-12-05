@@ -2770,48 +2770,6 @@ nav.workspace-program-filters {
     flex: 1 1 150px;
 }
 
-.workspace-grantee-bulk-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 12px;
-}
-
-.workspace-grantee-bulk-actions > span {
-    color: #64748b;
-    font-size: 12px;
-    line-height: 1.4;
-}
-
-.workspace-grantee-bulk-actions .workspace-button {
-    min-height: 36px;
-    padding: 8px 14px;
-    font-size: 12px;
-}
-
-.workspace-grantee-select-label {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    font-size: 9px;
-    font-weight: 700;
-    line-height: 1.1;
-    text-transform: uppercase;
-    white-space: nowrap;
-}
-
-.workspace-grantee-bulk-form input[type="checkbox"] {
-    width: 14px;
-    height: 14px;
-    margin: 0;
-    accent-color: #166534;
-    vertical-align: middle;
-}
-
 .grantee-accounts-table {
     min-width: 1060px;
     table-layout: fixed;
@@ -2824,27 +2782,27 @@ nav.workspace-program-filters {
 
 .grantee-accounts-table th:nth-child(1),
 .grantee-accounts-table td:nth-child(1) {
-    width: 9%;
+    width: 22%;
 }
 
 .grantee-accounts-table th:nth-child(2),
 .grantee-accounts-table td:nth-child(2) {
-    width: 16%;
+    width: 14%;
 }
 
 .grantee-accounts-table th:nth-child(3),
 .grantee-accounts-table td:nth-child(3) {
-    width: 17%;
+    width: 8%;
 }
 
 .grantee-accounts-table th:nth-child(4),
 .grantee-accounts-table td:nth-child(4) {
-    width: 6%;
+    width: 10%;
 }
 
 .grantee-accounts-table th:nth-child(5),
 .grantee-accounts-table td:nth-child(5) {
-    width: 7%;
+    width: 14%;
 }
 
 .grantee-accounts-table th:nth-child(6),
@@ -2854,26 +2812,16 @@ nav.workspace-program-filters {
 
 .grantee-accounts-table th:nth-child(7),
 .grantee-accounts-table td:nth-child(7) {
-    width: 10%;
+    width: 11%;
 }
 
 .grantee-accounts-table th:nth-child(8),
 .grantee-accounts-table td:nth-child(8) {
-    width: 11%;
-}
-
-.grantee-accounts-table th:nth-child(9),
-.grantee-accounts-table td:nth-child(9) {
-    width: 13%;
+    width: 10%;
 }
 
 .grantee-accounts-table td:last-child {
     text-align: right;
-}
-
-.grantee-accounts-table th:first-child,
-.grantee-accounts-table td:first-child {
-    text-align: center;
 }
 
 .applicants-table {
